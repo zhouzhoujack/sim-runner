@@ -1,0 +1,323 @@
+#include "sim_worker.h"
+
+#include <dlfcn.h>
+#include <unistd.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <thread>
+
+#include "glog_helper.h"
+#include "simlib_utils.h"
+#include "geo.h"
+
+// ---------------------------------------------------------------------------
+//  helper func
+
+
+// ---------------------------------------------------------------------------
+//  SimWorker
+
+SimWorker::SimWorker(std::string name, std::string libPath, std::string respQueue)
+    : name_(std::move(name)),
+      libPath_(std::move(libPath)),
+      respQueue_(std::move(respQueue))
+{
+    pid_ = getpid();
+}
+
+SimWorker::~SimWorker()
+{
+    if (handle_)
+        dlclose(handle_);
+    LOGI << logTag() << "~SimWorker() done";
+}
+
+std::string SimWorker::logTag() {
+    std::ostringstream oss;
+    oss << "[worker]" << "(" << name_ << ") ";
+    return oss.str();
+}
+
+bool SimWorker::loadLibrary(std::string *err)
+{
+    void *h = dlopen(libPath_.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!h)
+    {
+        if (err)
+        {
+            *err = dlerror();
+            LOGE << " dlopen failed: " << *err;
+        }
+        return false;
+    }
+
+    infoFn_ = reinterpret_cast<SimLibInfoFn>(dlsym(h, "sim_lib_info"));
+    setDbuuFn_ = reinterpret_cast<SimLibSetDbuuFn>(dlsym(h, "set_dbuu"));
+    setSimBoxFn_ = reinterpret_cast<SimLibSetSimBoxFn>(dlsym(h, "set_sim_box"));
+    setParamsFn_ = reinterpret_cast<SimLibSetParamsFn>(dlsym(h, "sim_lib_set_params"));
+    doSimulationFn_ = reinterpret_cast<SimLibDoSimulationFn>(dlsym(h, "do_simulation"));
+    setPatternFn_ = reinterpret_cast<SimLibSetPatternFn>(dlsym(h, "set_pattern"));
+    getIntensityFn_ = reinterpret_cast<SimLibGetIntensityFn>(dlsym(h, "get_intensity"));
+    getContourPolysFn_ = reinterpret_cast<SimLibGetContourPolysFn>(dlsym(h, "get_contour_polys"));
+    getSliceDataFn_ = reinterpret_cast<SimLibGetSliceDataFn>(dlsym(h, "get_slice_data"));
+    cancelFn_ = reinterpret_cast<SimLibCancelFn>(dlsym(h, "request_cancel"));
+    getProgressFn_ = reinterpret_cast<SimLibGetProgressFn>(dlsym(h, "get_progress"));
+
+    if (!infoFn_ || !setDbuuFn_)
+    {
+        if (err)
+        {
+            *err = "symbol resolution failed: missing sim api";
+            LOGE << " dlopen failed: " << *err;
+        }
+        dlclose(h);
+        return false;
+    }
+
+    handle_ = h;
+    return true;
+}
+
+bool SimWorker::openQueues()
+{
+    resp_ = IpcMsgQueueHelper::openOrCreate(respQueue_, kQueueCount, kMaxMsgSize);
+    cmd_ = IpcMsgQueueHelper::openOrCreate(cmdQueueName(name_), kQueueCount, kMaxMsgSize);
+    shm_ = IpcShmHelper::openOrCreate(shmNameOf(name_), kMaxShmSize);
+    return resp_ && cmd_ && shm_;
+}
+
+void SimWorker::sendResult(const std::string &r)
+{
+    resp_->send(r);
+}
+
+bool SimWorker::handleCommand()
+{
+    LOGI << logTag() << "handleCommand run...";
+
+    std::string buf;
+    if(!cmd_->receive(&buf)){
+        LOGI << logTag() << "can not receive message.";
+        return true;
+    }
+
+    LOGI << logTag() << "receive message: " << buf;
+
+    const auto m = IpcMsgQueueHelper::parse_msg(buf);
+    const std::string cmd_type = m.count("evt") ? m.at("evt") : "";
+
+    LOGI << logTag() << "cmd type:" << cmd_type;
+
+    if (cmd_type == "cancel")
+    {
+        LOGI << logTag() << "manual cancel requested";
+        if (cancelFn_) cancelFn_();
+        return true;
+    }
+
+    if(cmd_type == "setting")
+    {
+        std::string func = m.at("func");
+
+        if(func == "set_dbuu"){
+            
+            double dbuu = std::atof(m.at("dbuu").c_str());
+
+            setDbuuFn_(dbuu);
+
+            auto msg = IpcMsgQueueHelper::build_msg("result",{
+                {"ok", "1"}
+            });
+
+            sendResult(msg);
+        }
+        else if(func == "set_sim_box"){
+
+            double x1=0.0, y1=0.0, x2=0.0, y2=0.0;
+            if (setSimBoxFn_ &&std::sscanf(m.at("box").c_str(), "%lf,%lf,%lf,%lf", &x1, &y1, &x2, &y2) == 4)
+            {
+                const SimBox simBox(SimPoint(x1, y1), SimPoint(x2, y2));
+                const bool ok = setSimBoxFn_(&simBox);
+
+                auto msg = IpcMsgQueueHelper::build_msg("result",{
+                    {"ok", ok ? "1" : "0"}
+                });
+
+                sendResult(msg);
+            }
+            else
+            {
+                sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+            }
+        }
+        else if(func == "set_pattern"){
+
+            // layout pattern 已通过共享内存传输，这里解码后交给 sim lib
+            LayoutPolysMap pattern;
+            std::string payload;
+            const bool got = shm_ && shm_->read(&payload) && decodeLayoutPolys(payload, &pattern);
+            const bool ok = got && setPatternFn_ && setPatternFn_(&pattern);
+
+            auto msg = IpcMsgQueueHelper::build_msg("result",{
+                {"ok", ok ? "1" : "0"}
+            });
+
+            sendResult(msg);
+        }
+        return true;     
+    }
+    else if (cmd_type == "query")
+    {
+        const std::string func = m.count("func") ? m.at("func") : "";
+
+        if (func == "get_intensity")
+        {
+            // request: sample points via shm; response: intensity doubles via shm
+            std::vector<SimPoint> pts;
+            std::string payload;
+            bool ok = false;
+            if (shm_ && shm_->read(&payload) && decodePoints(payload, &pts) && getIntensityFn_)
+            {
+                std::vector<double> xVec, yVec, rVec;
+                xVec.reserve(pts.size());
+                yVec.reserve(pts.size());
+                for (const SimPoint& p : pts) { xVec.push_back(p.x()); yVec.push_back(p.y()); }
+                ok = getIntensityFn_(xVec, yVec, &rVec);
+                if (ok && shm_) shm_->write(encodeDoubles(rVec));
+            }
+            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            return true;
+        }
+        else if (func == "get_contour_polys")
+        {
+            // response: contour polygon list via shm
+            bool ok = false;
+            if (getContourPolysFn_)
+            {
+                SimPolygons polys;
+                ok = getContourPolysFn_(&polys);
+                if (ok && shm_) shm_->write(encodePolygons(polys));
+            }
+            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            return true;
+        }
+        else if (func == "get_slice_data")
+        {
+            // request: slice points via shm; response: ils + status via shm
+            std::vector<SimPoint> pts;
+            std::string payload;
+            bool ok = false;
+            if (shm_ && shm_->read(&payload) && decodePoints(payload, &pts) && getSliceDataFn_)
+            {
+                std::vector<double> pxVec, pyVec, ils;
+                std::vector<bool> status;
+                pxVec.reserve(pts.size());
+                pyVec.reserve(pts.size());
+                for (const SimPoint& p : pts) { pxVec.push_back(p.x()); pyVec.push_back(p.y()); }
+                ok = getSliceDataFn_(pxVec, pyVec, &ils, &status);
+                if (ok && shm_) shm_->write(encodeSliceResult(ils, status));
+            }
+            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            return true;
+        }
+
+        else if (func == "get_progress")
+        {
+            // 进度查询：cur/total 通过消息字段直接返回（无需共享内存）
+            int cur = 0, total = 0;
+            const bool ok = getProgressFn_ && getProgressFn_(&cur, &total);
+            auto msg = IpcMsgQueueHelper::build_msg("result", {
+                {"ok", ok ? "1" : "0"},
+                {"cur", std::to_string(cur)},
+                {"total", std::to_string(total)}
+            });
+            sendResult(msg);
+            return true;
+        }
+
+        sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+        return true;
+    }
+    else if (cmd_type == "sim_func")
+    {
+        const std::string func = m.count("func") ? m.at("func") : "";
+        if (func == "do_simulation")
+        {
+            if (!doSimulationFn_ || simRunning_.exchange(true))
+            {
+                // no lib support, or a simulation is already running
+                sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+                return true;
+            }
+
+            // Run the (potentially long) simulation on a background thread so the
+            // worker keeps listening and can honour a manual-cancel request.
+            std::thread simThread([this]() {
+                const bool ok = doSimulationFn_();
+                simRunning_.store(false);
+                auto msg = IpcMsgQueueHelper::build_msg("result", {
+                    {"ok", ok ? "1" : "0"},
+                    {"canceled", ok ? "0" : "1"}
+                });
+                sendResult(msg);
+            });
+            simThread.detach();
+        }
+    } 
+
+    else if (cmd_type == "config")
+    {
+        // SimParams 通过共享内存传输（工艺参数下发），解码后交给 sim lib
+        SimParams params;
+        std::string payload;
+        const bool got = shm_ && shm_->read(&payload) && decodeParams(payload, &params);
+        const bool ok = got && setParamsFn_ && setParamsFn_(&params);
+        sendResult(IpcMsgQueueHelper::build_msg("configured", {{"ok", ok ? "1" : "0"}}));
+        return true;
+    }
+
+    else if (cmd_type == "shutdown")
+    {
+        resp_->send(IpcMsgQueueHelper::build_msg("bye", {{"name", name_}}));
+        return false;
+    }
+    
+    return true;
+}
+
+bool SimWorker::run()
+{
+    std::string err;
+    if (!loadLibrary(&err))
+    {
+        LOGE << logTag() << "failed to load simulation library: " << err;
+        return false;
+    }
+
+    if (!openQueues())
+    {
+        LOGE << logTag() << " failed to open IPC queues";
+        return false;
+    }
+
+    const SimLibInfo* info = infoFn_();
+    resp_->send(IpcMsgQueueHelper::build_msg("hello",
+                               {
+                                {"name", name_},
+                                {"lib", libPath_},
+                                {"libname", info->name},
+                                {"version", info->version}
+                                }
+                            ));
+    LOGI << logTag() << "loaded " << info->name << " v"<< info->version;
+
+    while(true){
+        bool flag = handleCommand();
+        if(!flag){
+            break;
+        }
+    }
+
+    return true;
+}
