@@ -1,8 +1,22 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(sim-runner LANGUAGES CXX)
+
+# Adapt to CMake 4.x policies: use <PACKAGE>_ROOT set by the toolchain; FindBoost uses config mode
+if(POLICY CMP0144)
+    cmake_policy(SET CMP0144 NEW)
+endif()
+if(POLICY CMP0167)
+    cmake_policy(SET CMP0167 NEW)
+endif()
+
 include(CTest)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+get_filename_component(SIM_RUNNER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 include("/home/hz/toolchain/cmake/toolchain.cmake")
 
@@ -20,14 +34,14 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 add_subdirectory(common)
 add_subdirectory(engine)
-add_subdirectory("${PROJECT_SOURCE_DIR}/simlibs" "${PROJECT_BINARY_DIR}/simlibs")
-add_subdirectory("${PROJECT_SOURCE_DIR}/demo" "${PROJECT_BINARY_DIR}/demo")
+add_subdirectory("${SIM_RUNNER_ROOT}/simlibs" "${CMAKE_BINARY_DIR}/simlibs")
+add_subdirectory("${SIM_RUNNER_ROOT}/demo" "${CMAKE_BINARY_DIR}/demo")
 
-add_executable(sim-runner "${PROJECT_SOURCE_DIR}/main.cpp")
+add_executable(sim-runner "${SIM_RUNNER_ROOT}/main.cpp")
 
 target_include_directories(sim-runner PRIVATE
-    "${PROJECT_SOURCE_DIR}/src/engine"
-    "${PROJECT_SOURCE_DIR}/demo"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine"
+    "${SIM_RUNNER_ROOT}/demo"
 )
 
 target_link_libraries(sim-runner PRIVATE
