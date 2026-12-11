@@ -39,15 +39,21 @@ case "$BUILD_TYPE" in
 		;;
 esac
 
-if [[ -f "$BUILD_DIR/CMakeCache.txt" ]] &&
-   ! grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$SCRIPT_DIR/src" "$BUILD_DIR/CMakeCache.txt"; then
+if [[ -f "$BUILD_DIR/CMakeCache.txt" ]]; then
 	rm -rf -- "$BUILD_DIR"
 fi
 
 mkdir -p "$BUILD_DIR"
 
-cmake -S "$SCRIPT_DIR/src" -B "$BUILD_DIR" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DBUILD_TESTING=ON
-cmake --build "$BUILD_DIR" -j4
-ctest --test-dir "$BUILD_DIR" --output-on-failure
+cmake -S "$SCRIPT_DIR/runner" -B "$BUILD_DIR/runner" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DBUILD_TESTING=ON -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
+cmake --build "$BUILD_DIR/runner" -j4
+
+cmake -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+cmake --build "$BUILD_DIR/simlibs" -j4
+
+cmake -S "$SCRIPT_DIR/demo" -B "$BUILD_DIR/demo" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
+cmake --build "$BUILD_DIR/demo" -j4
+
+ctest --test-dir "$BUILD_DIR/runner" --output-on-failure
 
 echo "   build and tests passed"

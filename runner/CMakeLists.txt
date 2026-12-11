@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(sim-runner LANGUAGES CXX)
+project(runner LANGUAGES CXX)
 
 # Adapt to CMake 4.x policies: use <PACKAGE>_ROOT set by the toolchain; FindBoost uses config mode
 if(POLICY CMP0144)
@@ -17,6 +17,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 get_filename_component(SIM_RUNNER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+if(NOT DEFINED SIM_RUNNER_OUTPUT_DIR)
+    set(SIM_RUNNER_OUTPUT_DIR "${SIM_RUNNER_ROOT}/build" CACHE PATH "Shared runtime output directory")
+endif()
 
 include("/home/hz/toolchain/cmake/toolchain.cmake")
 
@@ -29,10 +32,7 @@ find_package(Threads REQUIRED)
 # 关闭 Boost 的 quadmath 支持以消除冲突。
 add_compile_definitions(BOOST_CSTDFLOAT_NO_LIBQUADMATH_SUPPORT)
 
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${SIM_RUNNER_OUTPUT_DIR}")
 
 add_subdirectory(common)
 add_subdirectory(engine)
-add_subdirectory("${SIM_RUNNER_ROOT}/simlibs" "${CMAKE_BINARY_DIR}/simlibs")
-add_subdirectory("${SIM_RUNNER_ROOT}/demo" "${CMAKE_BINARY_DIR}/demo")

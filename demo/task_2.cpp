@@ -18,7 +18,7 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
     // 1) 复用 task_0 注册过的 v1 handle（同一 .so，不再 dlopen）
     SimLibHandle* lib = mgr->get("v1_sim_lib");
     if (!lib)
-        lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../libs/libsimlib_v1.so");
+        lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../sim-libs/libsimlib_v1.so");
     if (!lib)
         return false;
 
