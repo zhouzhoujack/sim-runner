@@ -5,7 +5,7 @@ add_library(simlib_v1 SHARED
 
 target_include_directories(simlib_v1 PRIVATE
     ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/common
+    ${PROJECT_SOURCE_DIR}/src/common
 )
 
 target_link_libraries(simlib_v1 PRIVATE 

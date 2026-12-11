@@ -4,7 +4,7 @@ add_library(simlib_v2 SHARED
 
 target_include_directories(simlib_v2 PRIVATE
     ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/common
+    ${PROJECT_SOURCE_DIR}/src/common
 )
 target_link_libraries(simlib_v2 PRIVATE 
     Boost::boost 
