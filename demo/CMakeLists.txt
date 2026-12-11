@@ -34,9 +34,7 @@ set_target_properties(runner PROPERTIES
 
 add_library(sim_demo STATIC
     task_common.cpp
-    task_0.cpp
-    task_1.cpp
-    task_2.cpp
+    tasks.cpp
 )
 
 target_include_directories(sim_demo PUBLIC
