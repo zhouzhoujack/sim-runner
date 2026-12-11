@@ -11,40 +11,6 @@
 
 整体架构如下图所示：用户侧保持单一会话入口，多版本仿真库由 SimLibManager 统一注册管理；每个仿真配置对应一个 Simulator，Simulator 内部持有 SimEngine，由其在独立子进程中拉起 SimWorker 并按需 dlopen 目标版本的仿真库；主进程与子进程之间通过「消息队列 + 共享内存」完成控制命令与批量数据交互，实现多版本库的加载隔离与多任务独立执行。
 
-```mermaid
-flowchart TB
-    subgraph UI["用户入口（sim-runner 主进程）"]
-        MGR["SimLibManager<br/>多版本仿真库注册与管理"]
-        HANDLE["SimLibHandle<br/>v1 / v2 ...（每版本一个）"]
-        SIM["Simulator<br/>每个仿真配置一个"]
-    end
-
-    subgraph ENG["引擎层"]
-        ENGINE["SimEngine<br/>创建 / 管理独立子进程"]
-    end
-
-    subgraph PROC["独立子进程（隔离执行环境）"]
-        WORKER["SimWorker<br/>加载并执行仿真"]
-        LIB["libsimlib_v1.so / v2.so ...<br/>按需 dlopen，符号互不冲突"]
-    end
-
-    subgraph IPC["进程间通信 IPC"]
-        MQ[("消息队列<br/>控制命令 / 结果通知")]
-        SHM[("共享内存<br/>版图 / 参数 / 仿真结果批量数据")]
-    end
-
-    MGR -->|"addSimLib / get 注册与获取"| HANDLE
-    HANDLE -->|"addSimulator 创建仿真器"| SIM
-    SIM -->|"持有 SimEngine"| ENGINE
-    ENGINE -->|"fork/exec 启动子进程"| WORKER
-    WORKER -->|"按需 dlopen"| LIB
-
-    SIM <-->|"doSimulation / getProgress / cancel"| MQ
-    SIM <-->|"批量数据读写"| SHM
-    ENGINE <-->|"转发命令 / 结果"| MQ
-    WORKER <-->|"解析并回报结果"| MQ
-    WORKER <-->|"结果写入共享内存"| SHM
-```
 
 各层职责说明如下：
 
