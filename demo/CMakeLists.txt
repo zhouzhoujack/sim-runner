@@ -13,3 +13,7 @@ target_link_libraries(sim_demo PUBLIC
     sim_engine
     common
 )
+
+add_executable(sim-runner main.cpp)
+target_link_libraries(sim-runner PRIVATE sim_demo Threads::Threads)
+add_dependencies(sim-runner sim_worker simlib_v1 simlib_v2)

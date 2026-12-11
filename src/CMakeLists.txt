@@ -36,17 +36,3 @@ add_subdirectory(common)
 add_subdirectory(engine)
 add_subdirectory("${SIM_RUNNER_ROOT}/simlibs" "${CMAKE_BINARY_DIR}/simlibs")
 add_subdirectory("${SIM_RUNNER_ROOT}/demo" "${CMAKE_BINARY_DIR}/demo")
-
-add_executable(sim-runner "${SIM_RUNNER_ROOT}/main.cpp")
-
-target_include_directories(sim-runner PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/engine"
-    "${SIM_RUNNER_ROOT}/demo"
-)
-
-target_link_libraries(sim-runner PRIVATE
-    sim_demo
-    sim_engine
-    common
-    Threads::Threads
-)
