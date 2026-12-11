@@ -9,7 +9,7 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 1]: run v2 simulation lib...";
 
     // 1) 加载并注册 v2.0 sim lib
-    SimLibHandle* lib = loadSimLib(mgr, tag, "v2_sim_lib", dir + "/../libs/libsimlib_v2.so");
+    SimLibHandle* lib = loadSimLib(mgr, tag, "v2_sim_lib", dir + "/../sim-libs/libsimlib_v2.so");
     if (!lib)
         return false;
 
