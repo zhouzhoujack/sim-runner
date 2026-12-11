@@ -1,16 +1,12 @@
 #include <string>
 
-#include "glog_helper.h"
+#include "log_helper.h"
 #include "simlib_manager.h"
 #include "tasks.h"
 #include "utils.h"
 
-int main(int argc, char** argv)
+int main()
 {
-    google::InitGoogleLogging(argv[0]);
-    FLAGS_logtostderr = true;
-    google::InstallPrefixFormatter(&MyPrefixFormatter);
-
     const std::string dir = appDir();
     LOGI << "sim lib path: " << dir;
 
@@ -25,8 +21,7 @@ int main(int argc, char** argv)
 
         // task 2：复用 v1.0 sim lib —— 用不同工艺参数跑仿真
         sim_task_2(dir, &mgr);
-    }   // mgr(含各 SimEngine/worker 句柄)在此析构，日志仍在自定义前缀内
+    }   // mgr(含各 SimEngine/worker 句柄)在此析构，相关资源在 main 返回前释放
 
-    google::ShutdownGoogleLogging();
     return 0;
 }

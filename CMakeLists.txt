@@ -19,7 +19,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include("/home/hz/toolchain/cmake/toolchain.cmake")
 
 find_package(Boost REQUIRED COMPONENTS filesystem system)
-find_package(glog REQUIRED)
+find_package(toolkit REQUIRED COMPONENTS logkit)
 find_package(Threads REQUIRED)
 
 # Boost 1.82 的 cstdfloat 会对 std::numeric_limits<__float128> 做特化，

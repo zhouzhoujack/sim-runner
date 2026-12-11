@@ -10,7 +10,7 @@ target_include_directories(simlib_v1 PRIVATE
 
 target_link_libraries(simlib_v1 PRIVATE 
     Boost::boost 
-    glog::glog
+    toolkit::logkit
 )
 
 set_target_properties(simlib_v1 PROPERTIES
