@@ -1,6 +1,6 @@
 #include "tasks.h"
 
-#include "glog_helper.h"
+#include "log_helper.h"
 
 
 bool sim_task_0(const std::string& dir, SimLibManager* mgr)

@@ -1,6 +1,6 @@
 #include "simlib_api.h"
 
-#include "glog_helper.h"
+#include "log_helper.h"
 
 #include <boost/geometry.hpp>
 
@@ -115,7 +115,10 @@ bool SimulationImpl::setSimBox(const SimBox *sim_box)
 {
     if (!sim_box) return false;
     sim_box_ = *sim_box;
-    LOGI << logTag() << "set sim box: " << *sim_box;
+    LOGI << logTag() << "set sim box: min=("
+         << sim_box->min_corner().x() << "," << sim_box->min_corner().y()
+         << "), max=(" << sim_box->max_corner().x() << ","
+         << sim_box->max_corner().y() << ")";
     return true;
 }
 
@@ -139,7 +142,10 @@ bool SimulationImpl::doSimulation()
     if (dbuu_ <= 0.0 || !boxOk)
     {
         LOGW << logTag() << "doSimulation skipped: incomplete config "
-             << "(dbuu=" << dbuu_ << ", sim_box=" << sim_box_ << ")";
+               << "(dbuu=" << dbuu_ << ", sim_box min=("
+               << sim_box_.min_corner().x() << "," << sim_box_.min_corner().y()
+               << "), max=(" << sim_box_.max_corner().x() << ","
+               << sim_box_.max_corner().y() << "))";
         return false;
     }
 
@@ -147,7 +153,10 @@ bool SimulationImpl::doSimulation()
     cancel_.store(false);
 
     LOGI << logTag() << "doSimulation start: node=" << params_.node_nm
-         << "nm, dbuu=" << dbuu_ << ", sim_box=" << sim_box_
+            << "nm, dbuu=" << dbuu_ << ", sim_box min=("
+            << sim_box_.min_corner().x() << "," << sim_box_.min_corner().y()
+            << "), max=(" << sim_box_.max_corner().x() << ","
+            << sim_box_.max_corner().y() << ")"
          << ", pattern layers=" << pattern_.size()
          << " (ticks=" << kSimTotalTicks << ")";
 

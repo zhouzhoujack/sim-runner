@@ -10,7 +10,7 @@
 
 #include <boost/geometry.hpp>
 
-#include "glog_helper.h"
+#include "log_helper.h"
 
 bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs)
 {

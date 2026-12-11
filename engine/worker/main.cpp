@@ -1,15 +1,11 @@
 #include <unistd.h> 
 
-#include "glog_helper.h"
+#include "log_helper.h"
 
 #include "sim_worker.h"
 
 int main(int argc, char** argv)
 {
-    google::InitGoogleLogging(argv[0]);
-    FLAGS_logtostderr = true;
-    google::InstallPrefixFormatter(&MyPrefixFormatter);
-
     if (argc < 4)
     {
         LOGE << "Usage: sim_worker <name> <simulation library path> <response queue name>";
@@ -28,9 +24,7 @@ int main(int argc, char** argv)
         ok = worker.run();
 
         LOGI << "[worker] stop with code: " << ok;
-    }   // ~SimWorker() 在此析构（Shutdown 之前），析构日志仍在自定义前缀内
+    }   // ~SimWorker() 在此析构，worker 资源在 main 返回前释放
 
-    google::ShutdownGoogleLogging();
-    
     return ok;
 }

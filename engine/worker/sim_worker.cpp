@@ -7,7 +7,7 @@
 #include <string>
 #include <thread>
 
-#include "glog_helper.h"
+#include "log_helper.h"
 #include "simlib_utils.h"
 #include "geo.h"
 
