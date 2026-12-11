@@ -4,8 +4,8 @@ add_library(simlib_v1 SHARED
 )
 
 target_include_directories(simlib_v1 PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/src/common
+    ${SIM_RUNNER_ROOT}/include
+    ${SIM_RUNNER_ROOT}/src/common
 )
 
 target_link_libraries(simlib_v1 PRIVATE 
@@ -14,5 +14,5 @@ target_link_libraries(simlib_v1 PRIVATE
 )
 
 set_target_properties(simlib_v1 PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/libs
+    LIBRARY_OUTPUT_DIRECTORY ${SIM_RUNNER_ROOT}/libs
 )

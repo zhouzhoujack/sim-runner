@@ -8,7 +8,7 @@ add_library(sim_engine STATIC
 
 target_include_directories(sim_engine PUBLIC 
     ${CMAKE_CURRENT_SOURCE_DIR} 
-    ${PROJECT_SOURCE_DIR}/include
+    ${SIM_RUNNER_ROOT}/include
 )
 
 target_link_libraries(sim_engine PUBLIC 

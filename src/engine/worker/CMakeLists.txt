@@ -5,7 +5,7 @@ add_executable(sim_worker
 )
 
 target_include_directories(sim_worker PRIVATE
-    ${PROJECT_SOURCE_DIR}/include
+    ${SIM_RUNNER_ROOT}/include
 )
 
 target_link_libraries(sim_worker PRIVATE
