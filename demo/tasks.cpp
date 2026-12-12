@@ -8,7 +8,7 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 0]: run v1 simulation lib...";
 
     // 1) 加载并注册 v1.0 sim lib
-    SimLibHandle* lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../sim-libs/libsimlib_v1.so");
+    SimLibHandle* lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../sim-libs/lib/libsimlib_v1.so");
     if (!lib)
         return false;
 
@@ -77,7 +77,7 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 1]: run v2 simulation lib...";
 
     // 1) 加载并注册 v2.0 sim lib
-    SimLibHandle* lib = loadSimLib(mgr, tag, "v2_sim_lib", dir + "/../sim-libs/libsimlib_v2.so");
+    SimLibHandle* lib = loadSimLib(mgr, tag, "v2_sim_lib", dir + "/../sim-libs/lib/libsimlib_v2.so");
     if (!lib)
         return false;
 
@@ -147,7 +147,7 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
     // 1) 复用 task_0 注册过的 v1 handle（同一 .so，不再 dlopen）
     SimLibHandle* lib = mgr->get("v1_sim_lib");
     if (!lib)
-        lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../sim-libs/libsimlib_v1.so");
+        lib = loadSimLib(mgr, tag, "v1_sim_lib", dir + "/../sim-libs/lib/libsimlib_v1.so");
     if (!lib)
         return false;
 
