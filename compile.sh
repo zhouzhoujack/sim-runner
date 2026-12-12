@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
 BUILD_TYPE=Release
+SIMLIBS_ONLY=false
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -19,13 +20,17 @@ while [[ $# -gt 0 ]]; do
 			BUILD_TYPE="${1#*=}"
 			shift
 			;;
+		--simlibs-only)
+			SIMLIBS_ONLY=true
+			shift
+			;;
 		-h|--help)
-			echo "Usage: $0 [--build-type <Debug|Release|RelWithDebInfo|MinSizeRel>]"
+			echo "Usage: $0 [--build-type <Debug|Release|RelWithDebInfo|MinSizeRel>] [--simlibs-only]"
 			exit 0
 			;;
 		*)
 			echo "Unknown option: $1" >&2
-			echo "Usage: $0 [--build-type <Debug|Release|RelWithDebInfo|MinSizeRel>]" >&2
+			echo "Usage: $0 [--build-type <Debug|Release|RelWithDebInfo|MinSizeRel>] [--simlibs-only]" >&2
 			exit 2
 			;;
 	esac
@@ -39,11 +44,18 @@ case "$BUILD_TYPE" in
 		;;
 esac
 
-if [[ -f "$BUILD_DIR/CMakeCache.txt" ]]; then
+if [[ "$SIMLIBS_ONLY" == false && -f "$BUILD_DIR/CMakeCache.txt" ]]; then
 	rm -rf -- "$BUILD_DIR"
 fi
 
 mkdir -p "$BUILD_DIR"
+
+if [[ "$SIMLIBS_ONLY" == true ]]; then
+	cmake -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+	cmake --build "$BUILD_DIR/simlibs" -j4
+	echo "   simlibs build finished"
+	exit 0
+fi
 
 cmake -S "$SCRIPT_DIR/runner" -B "$BUILD_DIR/runner" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DBUILD_TESTING=ON -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
 cmake --build "$BUILD_DIR/runner" -j4
