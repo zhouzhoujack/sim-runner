@@ -4,7 +4,6 @@ add_library(simlib_v2 SHARED
 
 target_include_directories(simlib_v2 PRIVATE
     ${SIMLIB_INCLUDE_DIR}
-    ${SIM_RUNNER_ROOT}/runner/common
 )
 target_link_libraries(simlib_v2 PRIVATE 
     Boost::boost 

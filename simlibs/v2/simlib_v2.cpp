@@ -1,6 +1,6 @@
 #include "simlib_api.h"
 
-#include "log_helper.h"
+#include <toolkit/lkGLog.h>
 
 #include <boost/geometry.hpp>
 
