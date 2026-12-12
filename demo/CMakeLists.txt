@@ -28,7 +28,7 @@ add_library(runner SHARED IMPORTED GLOBAL)
 set_target_properties(runner PROPERTIES
     IMPORTED_LOCATION "${SIM_RUNNER_ROOT}/lib/librunner.so"
     INTERFACE_INCLUDE_DIRECTORIES
-        "${SIM_RUNNER_ROOT}/runner/engine/sim_engine;${SIM_RUNNER_ROOT}/runner/common;${SIM_RUNNER_ROOT}/include"
+        "${SIM_RUNNER_ROOT}/runner/engine/sim_engine;${SIM_RUNNER_ROOT}/runner/common;${SIM_RUNNER_ROOT}/simlibs/include"
     INTERFACE_LINK_LIBRARIES "Boost::headers;Threads::Threads;toolkit::logkit;${CMAKE_DL_LIBS}"
 )
 
