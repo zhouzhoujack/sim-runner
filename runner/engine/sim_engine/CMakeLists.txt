@@ -8,7 +8,7 @@ add_library(runner SHARED
 
 target_include_directories(runner PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR} 
-    ${SIM_RUNNER_ROOT}/include
+    ${SIM_RUNNER_ROOT}/simlibs/include
 )
 
 target_link_libraries(runner PUBLIC
