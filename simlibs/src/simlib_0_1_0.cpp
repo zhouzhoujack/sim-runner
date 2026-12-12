@@ -1,15 +1,12 @@
 #include "simlib_api.h"
 
 #include <toolkit/lkGLog.h>
-
 #include <boost/geometry.hpp>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 #include <limits>
 #include <string>
 #include <thread>

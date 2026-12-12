@@ -22,11 +22,3 @@
 - **仿真结果获取与展示**：SimWorker 将仿真结果写入共享内存，并通过消息队列通知主进程任务完成。Simulator 根据不同结果类型提供统一的结果访问接口：getIntensity()，getContour()，getSliceData()；分别获取 Intensity、Contour、Slice 仿真结果，并将结果返回给上层业务，由工具界面进行可视化展示。
 
 
-## 编译运行
-```bash
-# 一键编译
-./compile.sh
-
-# 运行测试用例
-./build/sim-runner
-```
