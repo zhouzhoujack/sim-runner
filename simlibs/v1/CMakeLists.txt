@@ -5,7 +5,6 @@ add_library(simlib_v1 SHARED
 
 target_include_directories(simlib_v1 PRIVATE
     ${SIMLIB_INCLUDE_DIR}
-    ${SIM_RUNNER_ROOT}/runner/common
 )
 
 target_link_libraries(simlib_v1 PRIVATE 
