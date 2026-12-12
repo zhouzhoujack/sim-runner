@@ -15,32 +15,20 @@
 #include <thread>
 
 #define SIMLIB_NAME "simlib"
-#define SIMLIB_VERSION "2.0"
+#define SIMLIB_VERSION "0.1.0"
 
-// ============================================================================
-// v2.0 与 v1.0 是同一 ABI 下的两个 .so 版本。为体现“不同版本”，模型层刻意拉开
-// 差异（而非简单拷贝 v1.0）：
-//   * 工艺代差：v1.0 默认 14nm，v2.0 默认 7nm → 光学模糊半径更小、成像更锐利，
-//     同一版图下 intensity/slice 的统计结果与 v1.0 不同；
-//   * 计算节奏：v1.0 共 20 tick x 1s；v2.0 共 10 tick x 1s（更快的优化引擎，
-//     进度条步进节奏也不同）；
-//   * 输入校验：v2.0 在 doSimulation 前会校验 dbuu/仿真窗口是否配置完整；
-//   * 所有日志/元数据统一带 "simlib v2.0" 前缀，info() 返回 (simlib, 2.0)。
-// ============================================================================
-
-static const SimLibInfo kInfo = {SIMLIB_NAME, SIMLIB_VERSION};
+// total ticks of the mock job (1 tick == 1 second)
+static constexpr int kSimTotalTicks = 20;
 
 inline std::string logTag(){
     std::string tag = std::string("[") + SIMLIB_NAME + " v" + SIMLIB_VERSION + "] ";
     return tag;
 }
 
-// total ticks of the mock job (1 tick == 1 second)
-static constexpr int kSimTotalTicks = 10;
+static const SimLibInfo kInfo = {SIMLIB_NAME, SIMLIB_VERSION};
 
-// v2.0 模型默认工艺节点：7nm（比 v1.0 的 14nm 更先进一代）
 static const SimParams kDefaultParams = {
-    7,              // node_nm
+    14,             // node_nm
 };
 
 // ---------------------------------------------------------------------------
@@ -79,22 +67,17 @@ public:
     bool getProgress(int* cur, int* total) const;
 
 private:
-    // --- v2.0 mock optical model ---
+    // --- mock optical model ---
     double aerialIntensity(const SimPoint& p) const;
-    double blurRadiusUm() const;         // 7nm 光刻节点下的光学模糊半径(um)
+
+    std::atomic<bool> cancel_{false};        // manual-interrupt flag
+    std::atomic<int>  progress_{0};          // finished ticks (0..kSimTotalTicks)
 
     SimParams params_ = kDefaultParams;  // runtime-tunable model parameters
     double dbuu_ = 0.0;                  // design DBU (um per layout unit)
     LayoutPolysMap pattern_;             // configured layout pattern
-    SimBox sim_box_{SimPoint(0.0, 0.0), SimPoint(0.0, 0.0)};  // configured sim box
-    std::atomic<bool> cancel_{false};    // manual-interrupt flag
-    std::atomic<int>  progress_{0};      // finished ticks (0..kSimTotalTicks)
+    SimBox sim_box_{};                   // configured simulation box
 };
-
-
-// ---------------------------------------------------------------------------
-//  Out-of-line method implementations
-
 
 bool SimulationImpl::setDbuu(double dbuu)
 {
@@ -105,20 +88,27 @@ bool SimulationImpl::setDbuu(double dbuu)
 
 bool SimulationImpl::setPattern(const LayoutPolysMap *pattern)
 {
-    if (!pattern) return false;
+    if (!pattern) 
+        return false;
+
     pattern_ = *pattern;
+    
     LOGI << logTag() << "set pattern (layers=" << pattern->size() << ")";
+
     return true;
 }
 
 bool SimulationImpl::setSimBox(const SimBox *sim_box)
 {
-    if (!sim_box) return false;
+    if (!sim_box) 
+        return false;
+
     sim_box_ = *sim_box;
     LOGI << logTag() << "set sim box: min=("
          << sim_box->min_corner().x() << "," << sim_box->min_corner().y()
          << "), max=(" << sim_box->max_corner().x() << ","
          << sim_box->max_corner().y() << ")";
+    
     return true;
 }
 
@@ -135,20 +125,6 @@ bool SimulationImpl::setParams(const SimParams* params)
 
 bool SimulationImpl::doSimulation()
 {
-    // v2.0 特色：跑之前先校验关键输入（dbuu、仿真窗口）是否配置完整；
-    // 未配置则直接失败，避免“空配置跑出结果”的假象（v1.0 没有该校验）。
-    const bool boxOk = sim_box_.min_corner().x() < sim_box_.max_corner().x() &&
-                       sim_box_.min_corner().y() < sim_box_.max_corner().y();
-    if (dbuu_ <= 0.0 || !boxOk)
-    {
-        LOGW << logTag() << "doSimulation skipped: incomplete config "
-               << "(dbuu=" << dbuu_ << ", sim_box min=("
-               << sim_box_.min_corner().x() << "," << sim_box_.min_corner().y()
-               << "), max=(" << sim_box_.max_corner().x() << ","
-               << sim_box_.max_corner().y() << "))";
-        return false;
-    }
-
     // reset any stale cancel from a previous run
     cancel_.store(false);
 
@@ -156,9 +132,7 @@ bool SimulationImpl::doSimulation()
             << "nm, dbuu=" << dbuu_ << ", sim_box min=("
             << sim_box_.min_corner().x() << "," << sim_box_.min_corner().y()
             << "), max=(" << sim_box_.max_corner().x() << ","
-            << sim_box_.max_corner().y() << ")"
-         << ", pattern layers=" << pattern_.size()
-         << " (ticks=" << kSimTotalTicks << ")";
+            << sim_box_.max_corner().y() << ")";
 
     // do time-consuming simulation here; publish progress each tick
     int count = 0;
@@ -199,15 +173,21 @@ bool SimulationImpl::getProgress(int* cur, int* total) const
 }
 
 
-double SimulationImpl::blurRadiusUm() const
-{
-    // blur width in um, roughly proportional to the process node (v2 = 7nm)
-    return (params_.node_nm > 0 ? params_.node_nm : 7.0) * 0.001 * 0.5;
-}
+// ---------------------------------------------------------------------------
+//  Mock optical model: "simulated" result computation
+//
+//  The three query hooks below emulate a lithography simulation result derived
+//  from the configured layout pattern (pattern_) and process node (params_):
+//    * aerial intensity  = 1.0 inside a drawn shape, gaussian-like falloff
+//                          (blur ~ node) outside its edge;
+//    * contours          = pattern shapes as the threshold-0.5 region;
+//    * slice data        = intensity sampled along a given line.
+// ---------------------------------------------------------------------------
 
 double SimulationImpl::aerialIntensity(const SimPoint& p) const
 {
-    const double blur = blurRadiusUm();
+    // blur width in um, roughly proportional to the process node
+    const double blur = (params_.node_nm > 0 ? params_.node_nm : 14.0) * 0.001 * 0.5;
 
     double dmin = std::numeric_limits<double>::max();
     for (const auto& layerIt : pattern_)
@@ -284,9 +264,8 @@ bool SimulationImpl::getSliceData(const std::vector<double>& pxVec, const std::v
 // ---------------------------------------------------------------------------
 //  SIM_EXTERN_C ABI entry points — thin wrappers over the singleton.
 
-SIM_EXTERN_C const SimLibInfo *sim_lib_info(void) { 
-    return SimulationImpl::instance()->info(); 
-}
+
+SIM_EXTERN_C const SimLibInfo *sim_lib_info(void) { return SimulationImpl::instance()->info(); }
 
 SIM_EXTERN_C bool set_dbuu(double dbuu) { 
     return SimulationImpl::instance()->setDbuu(dbuu); 
@@ -337,3 +316,4 @@ SIM_EXTERN_C bool get_slice_data(const std::vector<double>& pxVec, const std::ve
 {
     return SimulationImpl::instance()->getSliceData(pxVec, pyVec, *ils, *statusVec);
 }
+
