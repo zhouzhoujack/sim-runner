@@ -11,6 +11,7 @@ endif()
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 get_filename_component(SIM_RUNNER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 if(NOT DEFINED SIM_RUNNER_OUTPUT_DIR)
     set(SIM_RUNNER_OUTPUT_DIR "${SIM_RUNNER_ROOT}/build" CACHE PATH "Demo runtime output directory")
@@ -45,5 +46,5 @@ target_link_libraries(sim_demo PUBLIC
     runner
 )
 
-add_executable(sim-runner main.cpp)
-target_link_libraries(sim-runner PRIVATE sim_demo Threads::Threads)
+add_executable(sim_runner main.cpp)
+target_link_libraries(sim_runner PRIVATE sim_demo Threads::Threads)
