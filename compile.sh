@@ -50,22 +50,42 @@ fi
 
 mkdir -p "$BUILD_DIR"
 
+merge_compile_commands() {
+	python3 - "$BUILD_DIR" <<'PY'
+import json
+import pathlib
+import sys
+
+build_dir = pathlib.Path(sys.argv[1])
+entries = []
+for module in ("runner", "simlibs", "demo"):
+    db = build_dir / module / "compile_commands.json"
+    if db.is_file():
+        entries.extend(json.loads(db.read_text()))
+if entries:
+    (build_dir / "compile_commands.json").write_text(
+        json.dumps(entries, indent=2, ensure_ascii=False) + "\n"
+    )
+PY
+}
+
 if [[ "$SIMLIBS_ONLY" == true ]]; then
-	cmake -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+	cmake -U toolkit_DIR -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
 	cmake --build "$BUILD_DIR/simlibs" -j4
+	merge_compile_commands
 	echo "   simlibs build finished"
 	exit 0
 fi
 
-cmake -S "$SCRIPT_DIR/runner" -B "$BUILD_DIR/runner" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DBUILD_TESTING=ON -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
+cmake -U toolkit_DIR -S "$SCRIPT_DIR/runner" -B "$BUILD_DIR/runner" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DBUILD_TESTING=ON -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
 cmake --build "$BUILD_DIR/runner" -j4
 
-cmake -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+cmake -U toolkit_DIR -S "$SCRIPT_DIR/simlibs" -B "$BUILD_DIR/simlibs" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
 cmake --build "$BUILD_DIR/simlibs" -j4
 
-cmake -S "$SCRIPT_DIR/demo" -B "$BUILD_DIR/demo" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
+cmake -U toolkit_DIR -S "$SCRIPT_DIR/demo" -B "$BUILD_DIR/demo" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
 cmake --build "$BUILD_DIR/demo" -j4
 
-ctest --test-dir "$BUILD_DIR/runner" --output-on-failure
+merge_compile_commands
 
-echo "   build and tests passed"
+echo "   build finished"

@@ -6,6 +6,8 @@
 
 int main(int argc, char** argv)
 {
+    toolkit::logkit::program_name("sim_worker");
+
     if (argc < 4)
     {
         LOGE << "Usage: sim_worker <name> <simulation library path> <response queue name>";
