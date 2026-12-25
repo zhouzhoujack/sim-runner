@@ -6,7 +6,7 @@
 
 int main(int argc, char** argv)
 {
-    toolkit::logkit::program_name("sim_worker");
+    toolkit::logkit::set_program_name("sim_worker");
 
     if (argc < 4)
     {
@@ -18,14 +18,14 @@ int main(int argc, char** argv)
     std::string lib_path = argv[2];
     std::string queue_name = argv[3];
 
-    LOGI << "[worker] " << "name: " << worker_name << " lib: " << lib_path << " queue: " << queue_name;
+    LOGI << "name: " << worker_name << " lib: " << lib_path << " queue: " << queue_name;
 
     bool ok = false;
     {
         SimWorker worker(worker_name, lib_path, queue_name);
         ok = worker.run();
 
-        LOGI << "[worker] stop with code: " << ok;
+        LOGI << "stop with code: " << ok;
     }   // ~SimWorker() 在此析构，worker 资源在 main 返回前释放
 
     return ok;

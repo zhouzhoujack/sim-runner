@@ -7,7 +7,7 @@
 
 int main()
 {
-    toolkit::logkit::program_name("sim_runner");
+    toolkit::logkit::set_program_name("sim_runner");
 
     const std::string dir = appDir();
     LOGI << "sim lib path: " << dir;

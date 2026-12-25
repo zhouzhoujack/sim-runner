@@ -35,7 +35,7 @@ SimWorker::~SimWorker()
 
 std::string SimWorker::logTag() {
     std::ostringstream oss;
-    oss << "[worker]" << "(" << name_ << ") ";
+    oss << "(" << name_ << ") ";
     return oss.str();
 }
 

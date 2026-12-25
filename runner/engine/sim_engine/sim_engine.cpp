@@ -32,8 +32,8 @@ pid_t createWorker(const std::string& exe, const std::string& name, const std::s
     const pid_t pid = fork();
     if (pid == 0)
     {
-        LOGI << "[engine] create sim worker: " << exe;
-        execl(exe.c_str(), "sim_worker", name.c_str(), lib.c_str(), respQueue.c_str());
+        LOGI << "create sim worker: " << exe;
+        execl(exe.c_str(), "sim_worker", name.c_str(), lib.c_str(), respQueue.c_str(), static_cast<char*>(nullptr));
         _exit(127);
     }
     return pid;
@@ -48,7 +48,7 @@ struct SimEngine::SimEngineImpl
     {
         worker.name = name;
         worker.lib = libPath;
-        LOGI << "[engine] created for worker: " << name ;
+        LOGI << "created for worker: " << name ;
     }
 
     ~SimEngineImpl() { 
@@ -97,11 +97,11 @@ struct SimEngine::SimEngineImpl
             std::map<std::string, std::string> bye;
             if (!recvMatching("bye", 10*1000, &bye))
             {
-                LOGE << "[engine] timeout waiting for worker bye";
+                LOGE << "timeout waiting for worker bye";
                 return ;
             }
 
-            LOGI << "[engine] recive bye form worker.";
+            LOGI << "recive bye form worker.";
             
             int status = 0;
             waitpid(worker.pid, &status, 0);
@@ -135,7 +135,7 @@ SimEngine::SimEngine(std::string name, std::string libPath)
 SimEngine::~SimEngine() 
 { 
     shutdown(); 
-    LOGI << "[engine] ~SimEngine() done";
+    LOGI << "~SimEngine() done";
 }
 
 bool SimEngine::start()
@@ -153,7 +153,7 @@ bool SimEngine::start()
     impl_->shm = IpcShmHelper::openOrCreate(shmNameOf(impl_->worker.name), kMaxShmSize);
     if (!impl_->resp || !impl_->cmdMq || !impl_->shm)
     {
-        LOGE << "[engine] failed to open IPC queues / shared memory";
+        LOGE << "failed to open IPC queues / shared memory";
         impl_->cleanup();
         return false;
     }
@@ -161,13 +161,13 @@ bool SimEngine::start()
     const std::string workerExe = appDir() + "/sim_worker";
     Worker& w = impl_->worker;
     w.pid = createWorker(workerExe, w.name, w.lib, resQueueName());
-    LOGI << "[engine] created worker: " << w.name << " pid: " << w.pid;
+    LOGI << "created worker: " << w.name << " pid: " << w.pid;
 
     // Wait for the worker to report hello
     std::map<std::string, std::string> hello;
     if (!impl_->recvMatching("hello", 20*1000, &hello))
     {
-        LOGE << "[engine] timeout waiting for worker hello";
+        LOGE << "timeout waiting for worker hello";
         impl_->cleanup();
         return false;
     }
@@ -176,7 +176,7 @@ bool SimEngine::start()
         w.lib = hello["lib"];
         w.libname = hello["libname"];
         w.version = hello["version"];
-        LOGI << "[engine] worker: " << w.name << " ready for sim lib: " << w.libname << " v" << w.version ;
+        LOGI << "worker: " << w.name << " ready for sim lib: " << w.libname << " v" << w.version ;
     }
 
     impl_->started = true;
@@ -187,7 +187,7 @@ bool SimEngine::configure(const SimParams& params)
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
     static int tag = 0;
@@ -199,7 +199,7 @@ bool SimEngine::configure(const SimParams& params)
     const std::string payload = encodeParams(params);
     if (!impl_->shm->write(payload))
     {
-        LOGE << "[engine] " << worker << " write params payload to shm failed";
+        LOGE << worker << " write params payload to shm failed";
         return false;
     }
     impl_->sendCmd(IpcMsgQueueHelper::build_msg("config", {{"tag", num(t)},
@@ -207,7 +207,7 @@ bool SimEngine::configure(const SimParams& params)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("configured", 30000, &r))
     {
-        LOGE << "[engine] " << worker << " configure timeout";
+        LOGE << worker << " configure timeout";
         return false;
     }
     return r["ok"] == "1";
@@ -228,7 +228,7 @@ bool SimEngine::set_dbuu(double dbuu)
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
 
@@ -241,7 +241,7 @@ bool SimEngine::set_dbuu(double dbuu)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 3000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " set_dbuu timeout";
+        LOGE << impl_->worker.name << " set_dbuu timeout";
         return false;
     }
 
@@ -252,13 +252,13 @@ bool SimEngine::requestCancel()
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
 
     // fire-and-forget: the worker calls simlib request_cancel() right away
     impl_->sendCmd(IpcMsgQueueHelper::build_msg("cancel"));
-    LOGI << "[engine] manual cancel requested for worker: " << impl_->worker.name;
+    LOGI << "manual cancel requested for worker: " << impl_->worker.name;
     return true;
 }
 
@@ -266,7 +266,7 @@ bool SimEngine::getProgress(int* cur, int* total)
 {
     if (!impl_->started || !cur || !total)
     {
-        LOGW << "[engine] engine not started or null output";
+        LOGW << "engine not started or null output";
         return false;
     }
 
@@ -278,7 +278,7 @@ bool SimEngine::getProgress(int* cur, int* total)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 3000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " get_progress timeout";
+        LOGE << impl_->worker.name << " get_progress timeout";
         return false;
     }
     if (r["ok"] != "1") return false;
@@ -292,7 +292,7 @@ bool SimEngine::set_simBox(const SimBox& simBox)
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
 
@@ -310,7 +310,7 @@ bool SimEngine::set_simBox(const SimBox& simBox)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 3000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " set_sim_box timeout";
+        LOGE << impl_->worker.name << " set_sim_box timeout";
         return false;
     }
 
@@ -321,7 +321,7 @@ bool SimEngine::set_polys(const LayoutPolysMap& polys)
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
 
@@ -330,7 +330,7 @@ bool SimEngine::set_polys(const LayoutPolysMap& polys)
     const std::string payload = encodeLayoutPolys(polys);
     if (!impl_->shm->write(payload))
     {
-        LOGE << "[engine] " << impl_->worker.name << " write pattern payload to shm failed";
+        LOGE << impl_->worker.name << " write pattern payload to shm failed";
         return false;
     }
     impl_->sendCmd(IpcMsgQueueHelper::build_msg("setting", {
@@ -341,7 +341,7 @@ bool SimEngine::set_polys(const LayoutPolysMap& polys)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 3000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " set_pattern timeout";
+        LOGE << impl_->worker.name << " set_pattern timeout";
         return false;
     }
 
@@ -352,7 +352,7 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
 {
     if (!impl_->started || !rVec)
     {
-        LOGW << "[engine] engine not started or null result";
+        LOGW << "engine not started or null result";
         return false;
     }
 
@@ -364,7 +364,7 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
 
     if (!impl_->shm->write(encodePoints(pts)))
     {
-        LOGE << "[engine] " << impl_->worker.name << " write query payload to shm failed";
+        LOGE << impl_->worker.name << " write query payload to shm failed";
         return false;
     }
     impl_->sendCmd(IpcMsgQueueHelper::build_msg("query", {
@@ -375,7 +375,7 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 30000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " get_intensity timeout";
+        LOGE << impl_->worker.name << " get_intensity timeout";
         return false;
     }
     if (r["ok"] != "1") return false;
@@ -389,7 +389,7 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
 {
     if (!impl_->started || !polys)
     {
-        LOGW << "[engine] engine not started or null result";
+        LOGW << "engine not started or null result";
         return false;
     }
 
@@ -401,7 +401,7 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 30000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " get_contour_polys timeout";
+        LOGE << impl_->worker.name << " get_contour_polys timeout";
         return false;
     }
     if (r["ok"] != "1") return false;
@@ -416,7 +416,7 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
 {
     if (!impl_->started || !ils || !statusVec)
     {
-        LOGW << "[engine] engine not started or null result";
+        LOGW << "engine not started or null result";
         return false;
     }
 
@@ -428,7 +428,7 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
 
     if (!impl_->shm->write(encodePoints(pts)))
     {
-        LOGE << "[engine] " << impl_->worker.name << " write query payload to shm failed";
+        LOGE << impl_->worker.name << " write query payload to shm failed";
         return false;
     }
     impl_->sendCmd(IpcMsgQueueHelper::build_msg("query", {
@@ -439,7 +439,7 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 30000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " get_slice_data timeout";
+        LOGE << impl_->worker.name << " get_slice_data timeout";
         return false;
     }
     if (r["ok"] != "1") return false;
@@ -453,7 +453,7 @@ bool SimEngine::doSimulation()
 {
     if (!impl_->started)
     {
-        LOGW << "[engine] engine not started";
+        LOGW << "engine not started";
         return false;
     }
 
@@ -464,7 +464,7 @@ bool SimEngine::doSimulation()
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("result", 30000, &r))
     {
-        LOGE << "[engine] " << impl_->worker.name << " do_simulation timeout";
+        LOGE << impl_->worker.name << " do_simulation timeout";
         return false;
     }
 
