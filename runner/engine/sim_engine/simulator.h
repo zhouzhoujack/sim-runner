@@ -23,7 +23,6 @@ public:
 
     bool set_polys(const LayoutPolysMap& polys);
 
-    // 运行时下发工艺参数（node/coef 等），透传到 SimEngine::configure → worker → sim lib
     bool setParams(const SimParams& params);
 
     bool getIntensity(const std::vector<double>& xVec, const std::vector<double>& yVec, std::vector<double>* rVec);
@@ -46,7 +45,7 @@ public:
 private:
     void release();
 
-    int id_;  // simulator ID (0,1,2,...)
+    int id_; 
     SimLibHandle* lib_handle_;
     std::unique_ptr<SimEngine> engine_; 
     SimConfig config_;

@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "log_helper.h"
+
 // ---------------------------------------------------------------------------
 //  SimLibHandle
 
@@ -11,7 +13,9 @@ SimLibHandle::SimLibHandle(std::string name, std::string libPath)
 {
 }
 
-SimLibHandle::~SimLibHandle() { }
+SimLibHandle::~SimLibHandle() { 
+    LOGI << "Destroying SimLibHandle: " << name_;
+}
 
 
 Simulator* SimLibHandle::addSimulator(const SimConfig& config)

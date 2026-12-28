@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "simlib_api.h"
 #include "geo.h"
@@ -65,6 +66,7 @@ private:
 
     // true while a long-running do_simulation is in flight (background thread)
     std::atomic<bool> simRunning_{false};
+    std::thread simThread_;
 
     std::unique_ptr<IpcMsgQueue> resp_;  
     std::unique_ptr<IpcMsgQueue> cmd_;  

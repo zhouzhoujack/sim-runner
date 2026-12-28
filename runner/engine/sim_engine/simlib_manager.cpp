@@ -1,5 +1,7 @@
 #include "simlib_manager.h"
 
+#include "log_helper.h"
+
 // ---------------------------------------------------------------------------
 //  SimLibManager
 
@@ -7,11 +9,12 @@ SimLibManager::SimLibManager() {}
 
 SimLibManager::~SimLibManager()
 {
+    LOGI << "enter Destroying SimLibManager";
     sim_handles_.clear();
+    LOGI << "leave Destroying SimLibManager";
 }
 
-SimLibHandle* SimLibManager::addSimLib(const std::string& name,
-                                           const std::string& libPath)
+SimLibHandle* SimLibManager::addSimLib(const std::string& name, const std::string& libPath)
 {
     if (sim_handles_.count(name))
     {
