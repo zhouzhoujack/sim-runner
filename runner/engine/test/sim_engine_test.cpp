@@ -19,9 +19,9 @@ TEST(SimEngineTest, OperationsRequireAStartedWorker)
     int total = 0;
 
     EXPECT_FALSE(engine.configure(params));
-    EXPECT_FALSE(engine.set_dbuu(1.0));
-    EXPECT_FALSE(engine.set_simBox(box));
-    EXPECT_FALSE(engine.set_polys(polygons));
+    EXPECT_FALSE(engine.setDbuu(1.0));
+    EXPECT_FALSE(engine.setSimBox(box));
+    EXPECT_FALSE(engine.setPolys(polygons));
     EXPECT_FALSE(engine.getIntensity({}, {}, &values));
     EXPECT_FALSE(engine.getContourPolys(&contours));
     EXPECT_FALSE(engine.getSliceData({}, {}, &values, &statuses));

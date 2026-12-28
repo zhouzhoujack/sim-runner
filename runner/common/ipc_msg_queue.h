@@ -59,7 +59,12 @@ public:
 
     static void remove(const std::string &name);
 
+    static std::string next_msg_id();
+
     static std::string build_msg(const std::string& evt, const std::vector<std::pair<std::string, std::string>>& kv = {});
+
+    static std::string build_msg(const std::string& evt, const std::string& msg_id,
+                                 const std::vector<std::pair<std::string, std::string>>& kv = {});
 
     static std::map<std::string, std::string> parse_msg(const std::string& m);
 

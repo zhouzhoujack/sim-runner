@@ -17,11 +17,11 @@ public:
 
     bool start();
 
-    bool set_dbuu(double dbuu);
+    bool setDbuu(double dbuu);
 
-    bool set_simBox(const SimBox& simBox);
+    bool setSimBox(const SimBox& simBox);
 
-    bool set_polys(const LayoutPolysMap& polys);
+    bool setPolys(const LayoutPolysMap& polys);
 
     bool setParams(const SimParams& params);
 

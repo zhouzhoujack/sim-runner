@@ -61,9 +61,9 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 0] layout polys ready: layers=" << polys.size()
          << ", total polys=" << (l1.size() + l2.size() + l3.size());
 
-    simulator->set_dbuu(1000.0);
-    simulator->set_simBox(box);
-    simulator->set_polys(polys);
+    simulator->setDbuu(1000.0);
+    simulator->setSimBox(box);
+    simulator->setPolys(polys);
 
     // 4. run doSimulation()
     const bool simOk = TaskCommon::runSimWithProgress("task 0", simulator);
@@ -129,19 +129,19 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
          << ", total polys=" << (l1.size() + l2.size() + l3.size());
 
     // 4) 配置公共输入（dbuu / 仿真窗口 / 版图层多边形）
-    if (!simulator->set_dbuu(1000.0))
+    if (!simulator->setDbuu(1000.0))
     {
-        LOGE << "[" << tag << "] set_dbuu failed: " << 1000.0;
+        LOGE << "[" << tag << "] setDbuu failed: " << 1000.0;
         return false;
     }
-    if (!simulator->set_simBox(box))
+    if (!simulator->setSimBox(box))
     {
-        LOGE << "[" << tag << "] set_simBox failed";
+        LOGE << "[" << tag << "] setSimBox failed";
         return false;
     }
-    if (!simulator->set_polys(polys))
+    if (!simulator->setPolys(polys))
     {
-        LOGE << "[" << tag << "] set_polys failed (layers=" << polys.size() << ")";
+        LOGE << "[" << tag << "] setPolys failed (layers=" << polys.size() << ")";
         return false;
     }
     LOGI << "[" << tag << "] inputs ready: dbuu=" << 1000.0
@@ -218,19 +218,19 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 2] layout polys ready: layers=" << polys.size()
          << ", total polys=" << (l1.size() + l2.size() + l3.size());
 
-    if (!simulator->set_dbuu(1000.0))
+    if (!simulator->setDbuu(1000.0))
     {
-        LOGE << "[" << tag << "] set_dbuu failed: " << 1000.0;
+        LOGE << "[" << tag << "] setDbuu failed: " << 1000.0;
         return false;
     }
-    if (!simulator->set_simBox(box))
+    if (!simulator->setSimBox(box))
     {
-        LOGE << "[" << tag << "] set_simBox failed";
+        LOGE << "[" << tag << "] setSimBox failed";
         return false;
     }
-    if (!simulator->set_polys(polys))
+    if (!simulator->setPolys(polys))
     {
-        LOGE << "[" << tag << "] set_polys failed (layers=" << polys.size() << ")";
+        LOGE << "[" << tag << "] setPolys failed (layers=" << polys.size() << ")";
         return false;
     }
     LOGI << "[" << tag << "] inputs ready: dbuu=" << 1000.0

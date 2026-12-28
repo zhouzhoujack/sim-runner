@@ -1,5 +1,7 @@
 #include "ipc_msg_queue.h"
 
+#include <atomic>
+
 // ---------------------------------------------------------------------------
 // IpcMsgQueue implementation
 
@@ -78,9 +80,33 @@ void IpcMsgQueueHelper::remove(const std::string& name)
     bg_message_queue::remove(name.c_str());
 }
 
+namespace {
+
+std::string nextMsgId()
+{
+    static std::atomic<unsigned long long> nextId{0};
+    const unsigned long long id = nextId.fetch_add(1, std::memory_order_relaxed) + 1;
+    return std::to_string(id);
+}
+
+} // namespace
+
+std::string IpcMsgQueueHelper::next_msg_id()
+{
+    return nextMsgId();
+}
+
 std::string IpcMsgQueueHelper::build_msg(const std::string& evt, const std::vector<std::pair<std::string, std::string>>& kv) 
 {
+    return build_msg(evt, nextMsgId(), kv);
+}
+
+std::string IpcMsgQueueHelper::build_msg(const std::string& evt, const std::string& msg_id,
+                                         const std::vector<std::pair<std::string, std::string>>& kv)
+{
     std::string s = evt;
+    s += ";id=";
+    s += msg_id.empty() ? nextMsgId() : msg_id;
     for (const auto& p : kv) {
         s += ';';
         s += p.first;
