@@ -27,19 +27,19 @@ bool Simulator::start()
     return engine_ && engine_->start();
 }
 
-bool Simulator::set_dbuu(double dbuu)
+bool Simulator::setDbuu(double dbuu)
 {
-    return engine_->set_dbuu(dbuu);
+    return engine_->setDbuu(dbuu);
 }
 
-bool Simulator::set_simBox(const SimBox& simBox)
+bool Simulator::setSimBox(const SimBox& simBox)
 {
-    return engine_->set_simBox(simBox);
+    return engine_->setSimBox(simBox);
 }
 
-bool Simulator::set_polys(const LayoutPolysMap& polys)
+bool Simulator::setPolys(const LayoutPolysMap& polys)
 {
-    return engine_->set_polys(polys);
+    return engine_->setPolys(polys);
 }
 
 bool Simulator::setParams(const SimParams& params)

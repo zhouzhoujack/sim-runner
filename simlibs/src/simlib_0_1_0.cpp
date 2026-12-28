@@ -152,7 +152,7 @@ bool SimulationImpl::doSimulation()
     }
 
     progress_.store(kSimTotalTicks);
-    LOGI << logTag() << "doSimulation completed (ticks=" << count << "s)";
+    LOGD << logTag() << "doSimulation completed (ticks=" << count << "s)";
     return true;
 }
 

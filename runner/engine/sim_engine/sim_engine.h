@@ -16,16 +16,12 @@ public:
 
     bool start();
 
-    bool set_dbuu(double dbuu);
-
-    bool set_simBox(const SimBox& simBox);
-
-    bool set_polys(const LayoutPolysMap& polys);
+    bool setDbuu(double dbuu);
+    bool setSimBox(const SimBox& simBox);
+    bool setPolys(const LayoutPolysMap& polys);
 
     bool getIntensity(const std::vector<double>& xVec, const std::vector<double>& yVec, std::vector<double>* rVec);
-
     bool getContourPolys(SimPolygons* polys);
-
     bool getSliceData(const std::vector<double>& pxVec, const std::vector<double>& pyVec,
                       std::vector<double>* ils, std::vector<bool>* statusVec);
 

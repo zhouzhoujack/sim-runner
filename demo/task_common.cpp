@@ -25,6 +25,7 @@ void renderProgressBar(const char* tag, int pct)
     for (int i = 0; i < filled; ++i)
         bar[i] = '#';
     std::printf("\r[%s] progress [%s] %3d%% ", tag, bar.c_str(), pct);
+    std::printf("\n");
     std::fflush(stdout);
 }
 
@@ -46,19 +47,19 @@ bool TaskCommon::runSimWithProgress(const char* tag, Simulator* simulator, int c
         simDone.store(true);
     });
 
-    // 可选：运行 cancelAfterMs 后自动发起手动中断
-    const auto cancelAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(cancelAfterMs);
-    bool canceledSent = false;
+
+    // const auto cancelAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(cancelAfterMs);
+    // bool canceledSent = false;
 
     int cur = 0, total = 1, lastPct = -1;
     while (!simDone.load())
     {
-        if (cancelAfterMs > 0 && !canceledSent && std::chrono::steady_clock::now() >= cancelAt)
-        {
-            canceledSent = true;
-            LOGI << "[" << tag << "] user manual interrupt -> request_cancel...";
-            simulator->requestCancel();
-        }
+        // if (cancelAfterMs > 0 && !canceledSent && std::chrono::steady_clock::now() >= cancelAt)
+        // {
+        //     canceledSent = true;
+        //     LOGI << "[" << tag << "] user manual interrupt -> request_cancel...";
+        //     simulator->requestCancel();
+        // }
 
         int pct = 0;
         if (simulator->getProgress(&cur, &total) && total > 0)
@@ -76,19 +77,19 @@ bool TaskCommon::runSimWithProgress(const char* tag, Simulator* simulator, int c
     }
     simThread.join();
 
-    // 结束后再查询一次最终进度，画到行尾并换行
-    int fcur = cur, ftotal = total;
-    simulator->getProgress(&fcur, &ftotal);
+    // // 结束后再查询一次最终进度，画到行尾并换行
+    // int fcur = cur, ftotal = total;
+    // simulator->getProgress(&fcur, &ftotal);
 
-    int fpct = (ftotal > 0) ? static_cast<int>(100.0 * fcur / ftotal) : 0;
+    // int fpct = (ftotal > 0) ? static_cast<int>(100.0 * fcur / ftotal) : 0;
 
-    if (fpct > 100) 
-        fpct = 100;
+    // if (fpct > 100) 
+    //     fpct = 100;
 
-    renderProgressBar(tag, fpct);
+    // renderProgressBar(tag, fpct);
 
-    std::printf("\n");
-    std::fflush(stdout);
+    // std::printf("\n");
+    // std::fflush(stdout);
 
     return simOk.load();
 }

@@ -103,7 +103,7 @@ void SimWorker::sendResult(const std::string &r)
 
 bool SimWorker::handleCommand()
 {
-    LOGI << logTag() << "handleCommand run...";
+    LOGD << logTag() << "handleCommand run...";
 
     std::string buf;
     if(!cmd_->receive(&buf)){
@@ -111,12 +111,13 @@ bool SimWorker::handleCommand()
         return true;
     }
 
-    LOGI << logTag() << "receive message: " << buf;
+    LOGD << logTag() << "receive message: " << buf;
 
     const auto m = IpcMsgQueueHelper::parse_msg(buf);
     const std::string cmd_type = m.count("evt") ? m.at("evt") : "";
+    const std::string msg_id = m.count("id") ? m.at("id") : "";
 
-    LOGI << logTag() << "command type:" << cmd_type;
+    LOGD << logTag() << "command type:" << cmd_type << " id:" << msg_id;
 
     if (cmd_type == "cancel")
     {
@@ -134,7 +135,7 @@ bool SimWorker::handleCommand()
 
             setDbuuFn_(dbuu);
 
-            auto msg = IpcMsgQueueHelper::build_msg("result",{
+            auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                 {"ok", "1"}
             });
 
@@ -148,7 +149,7 @@ bool SimWorker::handleCommand()
                 const SimBox simBox(SimPoint(x1, y1), SimPoint(x2, y2));
                 const bool ok = setSimBoxFn_(&simBox);
 
-                auto msg = IpcMsgQueueHelper::build_msg("result",{
+                auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                     {"ok", ok ? "1" : "0"}
                 });
 
@@ -156,7 +157,7 @@ bool SimWorker::handleCommand()
             }
             else
             {
-                sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+                sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", "0"}}));
             }
         }
         else if(func == "set_pattern"){
@@ -167,7 +168,7 @@ bool SimWorker::handleCommand()
             const bool got = shm_ && shm_->read(&payload) && decodeLayoutPolys(payload, &pattern);
             const bool ok = got && setPatternFn_ && setPatternFn_(&pattern);
 
-            auto msg = IpcMsgQueueHelper::build_msg("result",{
+            auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                 {"ok", ok ? "1" : "0"}
             });
 
@@ -200,7 +201,7 @@ bool SimWorker::handleCommand()
                 if (ok && shm_) 
                     shm_->write(encodeDoubles(rVec));
             }
-            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
         }
         else if (func == "get_contour_polys")
@@ -213,7 +214,7 @@ bool SimWorker::handleCommand()
                 ok = getContourPolysFn_(&polys);
                 if (ok && shm_) shm_->write(encodePolygons(polys));
             }
-            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
         }
         else if (func == "get_slice_data")
@@ -232,7 +233,7 @@ bool SimWorker::handleCommand()
                 ok = getSliceDataFn_(pxVec, pyVec, &ils, &status);
                 if (ok && shm_) shm_->write(encodeSliceResult(ils, status));
             }
-            sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
+            sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
         }
 
@@ -241,7 +242,7 @@ bool SimWorker::handleCommand()
             // 进度查询：cur/total 通过消息字段直接返回（无需共享内存）
             int cur = 0, total = 0;
             const bool ok = getProgressFn_ && getProgressFn_(&cur, &total);
-            auto msg = IpcMsgQueueHelper::build_msg("result", {
+            auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                 {"ok", ok ? "1" : "0"},
                 {"cur", std::to_string(cur)},
                 {"total", std::to_string(total)}
@@ -250,7 +251,7 @@ bool SimWorker::handleCommand()
             return true;
         }
 
-        sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+        sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", "0"}}));
         return true;
     }
     else if (cmd_type == "sim_func")
@@ -261,7 +262,7 @@ bool SimWorker::handleCommand()
             if (!doSimulationFn_ || simRunning_.exchange(true))
             {
                 // no lib support, or a simulation is already running
-                sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", "0"}}));
+                sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", "0"}}));
                 return true;
             }
 
@@ -270,10 +271,10 @@ bool SimWorker::handleCommand()
             if (simThread_.joinable())
                 simThread_.join();
 
-            simThread_ = std::thread([this]() {
+            simThread_ = std::thread([this, msg_id]() {
                 const bool ok = doSimulationFn_();
                 simRunning_.store(false);
-                auto msg = IpcMsgQueueHelper::build_msg("result", {
+                auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                     {"ok", ok ? "1" : "0"},
                     {"canceled", ok ? "0" : "1"}
                 });
@@ -288,7 +289,7 @@ bool SimWorker::handleCommand()
         std::string payload;
         const bool got = shm_ && shm_->read(&payload) && decodeParams(payload, &params);
         const bool ok = got && setParamsFn_ && setParamsFn_(&params);
-        sendResult(IpcMsgQueueHelper::build_msg("configured", {{"ok", ok ? "1" : "0"}}));
+        sendResult(IpcMsgQueueHelper::build_msg("configured", msg_id, {{"ok", ok ? "1" : "0"}}));
         return true;
     }
     else if (cmd_type == "shutdown")
@@ -300,7 +301,7 @@ bool SimWorker::handleCommand()
                 cancelFn_();
             simThread_.join();
         }
-        resp_->send(IpcMsgQueueHelper::build_msg("bye", {{"name", name_}}));
+        resp_->send(IpcMsgQueueHelper::build_msg("bye", msg_id, {{"name", name_}}));
         return false;
     }
     
