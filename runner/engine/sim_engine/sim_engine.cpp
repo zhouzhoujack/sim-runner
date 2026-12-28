@@ -27,6 +27,12 @@ struct Worker
     std::string version;  // current version
 };
 
+bool workerDebugWaitEnabled()
+{
+    const char* v = std::getenv("SIM_WORKER_WAIT_DEBUG");
+    return v && v[0] != '\0' && std::string(v) != "0";
+}
+
 pid_t createWorker(const std::string& exe, const std::string& name, const std::string& lib, const std::string& respQueue)
 {
     const pid_t pid = fork();
@@ -135,7 +141,7 @@ SimEngine::SimEngine(std::string name, std::string libPath)
 SimEngine::~SimEngine() 
 { 
     shutdown(); 
-    LOGI << "~SimEngine() done";
+    LOGD << "~SimEngine() done";
 }
 
 bool SimEngine::start()
@@ -151,6 +157,7 @@ bool SimEngine::start()
     impl_->resp = IpcMsgQueueHelper::openOrCreate(resQueueName(), kQueueCount, kMaxMsgSize);
     impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(cmdQueueName(impl_->worker.name), kQueueCount, kMaxMsgSize);
     impl_->shm = IpcShmHelper::openOrCreate(shmNameOf(impl_->worker.name), kMaxShmSize);
+
     if (!impl_->resp || !impl_->cmdMq || !impl_->shm)
     {
         LOGE << "failed to open IPC queues / shared memory";
@@ -163,9 +170,15 @@ bool SimEngine::start()
     w.pid = createWorker(workerExe, w.name, w.lib, resQueueName());
     LOGI << "created worker: " << w.name << " pid: " << w.pid;
 
+    // SIM_WORKER_WAIT_DEBUG 下 worker 会等待调试器附加，放宽 hello 超时
+    const bool waitDebug = workerDebugWaitEnabled();
+    if (waitDebug)
+        LOGI << "worker debug wait enabled, attach with: gdb -p " << w.pid;
+    const int helloTimeoutMs = waitDebug ? 30 * 60 * 1000 : 20 * 1000;
+
     // Wait for the worker to report hello
     std::map<std::string, std::string> hello;
-    if (!impl_->recvMatching("hello", 20*1000, &hello))
+    if (!impl_->recvMatching("hello", helloTimeoutMs, &hello))
     {
         LOGE << "timeout waiting for worker hello";
         impl_->cleanup();
@@ -473,5 +486,6 @@ bool SimEngine::doSimulation()
 
 void SimEngine::shutdown()
 {
+    LOGI << "Shutting down simulation engine";
     impl_->cleanup();
 }

@@ -47,4 +47,7 @@ target_link_libraries(sim_demo PUBLIC
 )
 
 add_executable(sim_runner main.cpp)
-target_link_libraries(sim_runner PRIVATE sim_demo Threads::Threads)
+
+target_link_libraries(sim_runner PRIVATE sim_demo 
+    Threads::Threads
+)

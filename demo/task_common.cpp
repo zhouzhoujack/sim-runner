@@ -12,32 +12,42 @@
 
 #include "log_helper.h"
 
-bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs)
+// -------------------------------------------------------------------------
+// Helper Func Implementation
+
+namespace {
+
+void renderProgressBar(const char* tag, int pct)
+{
+    constexpr int kBarWidth = 50;
+    const int filled = kBarWidth * pct / 100;
+    std::string bar(kBarWidth, '-');
+    for (int i = 0; i < filled; ++i)
+        bar[i] = '#';
+    std::printf("\r[%s] progress [%s] %3d%% ", tag, bar.c_str(), pct);
+    std::fflush(stdout);
+}
+
+} // namespace
+
+// -------------------------------------------------------------------------
+// TaskCommon Implementation
+
+bool TaskCommon::runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs)
 {
     if (!simulator)
         return false;
 
     std::atomic<bool> simDone{false};
     std::atomic<bool> simOk{false};
+
     std::thread simThread([&] {
         simOk.store(simulator->doSimulation());
         simDone.store(true);
     });
 
-    // 轮询 simlib 进度并绘制进度条
-    const int barWidth = 50;
-    auto renderBar = [&](int pct, int cur, int total) {
-        const int filled = barWidth * pct / 100;
-        std::string bar(barWidth, '-');
-        for (int i = 0; i < filled; ++i)
-            bar[i] = '#';
-        std::printf("\r[%s] progress [%s] %3d%% ", tag, bar.c_str(), pct);
-        std::fflush(stdout);
-    };
-
     // 可选：运行 cancelAfterMs 后自动发起手动中断
-    const auto cancelAt = std::chrono::steady_clock::now()
-                          + std::chrono::milliseconds(cancelAfterMs);
+    const auto cancelAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(cancelAfterMs);
     bool canceledSent = false;
 
     int cur = 0, total = 1, lastPct = -1;
@@ -53,12 +63,15 @@ bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs
         int pct = 0;
         if (simulator->getProgress(&cur, &total) && total > 0)
             pct = static_cast<int>(100.0 * cur / total);
+
         if (pct > 100) pct = 100;
+
         if (pct != lastPct)
         {
             lastPct = pct;
-            renderBar(pct, cur, total);
+            renderProgressBar(tag, pct);
         }
+
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     simThread.join();
@@ -69,8 +82,10 @@ bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs
 
     int fpct = (ftotal > 0) ? static_cast<int>(100.0 * fcur / ftotal) : 0;
 
-    if (fpct > 100) fpct = 100;
-    renderBar(fpct, fcur, ftotal);
+    if (fpct > 100) 
+        fpct = 100;
+
+    renderProgressBar(tag, fpct);
 
     std::printf("\n");
     std::fflush(stdout);
@@ -78,21 +93,7 @@ bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs
     return simOk.load();
 }
 
-SimPolygon makePoly(std::initializer_list<SimPoint> pts)
-{
-    SimPolygon poly;
-    for (const SimPoint& p : pts)
-        boost::geometry::append(poly, p);   // 依次追加外环顶点
-    boost::geometry::correct(poly);         // 闭合环并规整顶点顺序
-    return poly;
-}
-
-// ============================================================================
-// task_0/task_1 共用的“加载并运行某个仿真库版本”公共函数
-// ============================================================================
-
-SimLibHandle* loadSimLib(SimLibManager* mgr, const char* tag,
-                         const std::string& verName, const std::string& libPath)
+SimLibHandle* TaskCommon::loadSimLib(SimLibManager* mgr, const char* tag, const std::string& verName, const std::string& libPath)
 {
     SimLibHandle* lib = mgr->addSimLib(verName, libPath);
     if (!lib)
@@ -104,7 +105,7 @@ SimLibHandle* loadSimLib(SimLibManager* mgr, const char* tag,
     return lib;
 }
 
-Simulator* startSimulator(const char* tag, SimLibHandle* lib, const SimConfig& config)
+Simulator* TaskCommon::startSimulator(const char* tag, SimLibHandle* lib, const SimConfig& config)
 {
     Simulator* sim = lib->addSimulator(config);
     if (!sim)
@@ -113,7 +114,7 @@ Simulator* startSimulator(const char* tag, SimLibHandle* lib, const SimConfig& c
         return nullptr;
     }
 
-    // dlopen sim lib (通过 worker)
+    // dlopen sim lib
     if (!sim->start())
     {
         LOGE << "[" << tag << "] engine start failed";
@@ -122,46 +123,9 @@ Simulator* startSimulator(const char* tag, SimLibHandle* lib, const SimConfig& c
     return sim;
 }
 
-bool logSimulatorInfo(const char* tag, Simulator* sim)
-{
-    SimLibInfo info;
-    if (!sim->info(&info))
-    {
-        LOGE << "[" << tag << "] query lib info failed";
-        return false;
-    }
-    LOGI << "[" << tag << "] worker loaded: " << info.name << " v" << info.version;
-    return true;
-}
-
-bool setupSimulator(const char* tag, Simulator* sim, double dbuu,
-                    const SimBox& box, const LayoutPolysMap& polys)
-{
-    if (!sim->set_dbuu(dbuu))
-    {
-        LOGE << "[" << tag << "] set_dbuu failed: " << dbuu;
-        return false;
-    }
-    if (!sim->set_simBox(box))
-    {
-        LOGE << "[" << tag << "] set_simBox failed";
-        return false;
-    }
-    if (!sim->set_polys(polys))
-    {
-        LOGE << "[" << tag << "] set_polys failed (layers=" << polys.size() << ")";
-        return false;
-    }
-    LOGI << "[" << tag << "] inputs ready: dbuu=" << dbuu
-         << ", sim box=[" << box.min_corner().x() << "," << box.min_corner().y()
-         << "]x[" << box.max_corner().x() << "," << box.max_corner().y()
-         << "], layout layers=" << polys.size();
-    return true;
-}
-
-void makeSampleGrid(double x0, double x1, unsigned nx,
-                    double y0, double y1, unsigned ny,
-                    std::vector<double>* xs, std::vector<double>* ys)
+void TaskCommon::makeSampleGrid(double x0, double x1, unsigned nx,
+                                double y0, double y1, unsigned ny,
+                                std::vector<double>* xs, std::vector<double>* ys)
 {
     if (!xs || !ys || nx == 0 || ny == 0)
         return;
@@ -178,8 +142,8 @@ void makeSampleGrid(double x0, double x1, unsigned nx,
     }
 }
 
-void makeSampleLine(double x0, double x1, unsigned n, double y,
-                    std::vector<double>* xs, std::vector<double>* ys)
+void TaskCommon::makeSampleLine(double x0, double x1, unsigned n, double y,
+                                std::vector<double>* xs, std::vector<double>* ys)
 {
     if (!xs || !ys || n == 0)
         return;
@@ -192,8 +156,8 @@ void makeSampleLine(double x0, double x1, unsigned n, double y,
     }
 }
 
-bool reportIntensity(const char* tag, Simulator* sim,
-                     const std::vector<double>& xs, const std::vector<double>& ys)
+bool TaskCommon::reportIntensity(const char* tag, Simulator* sim,
+                                 const std::vector<double>& xs, const std::vector<double>& ys)
 {
     std::vector<double> intensity;
     if (!sim->getIntensity(xs, ys, &intensity))
@@ -222,7 +186,7 @@ bool reportIntensity(const char* tag, Simulator* sim,
     return true;
 }
 
-bool reportContours(const char* tag, Simulator* sim)
+bool TaskCommon::reportContours(const char* tag, Simulator* sim)
 {
     SimPolygons contours;
     if (!sim->getContourPolys(&contours))
@@ -240,8 +204,8 @@ bool reportContours(const char* tag, Simulator* sim)
     return true;
 }
 
-bool reportSlice(const char* tag, Simulator* sim,
-                 const std::vector<double>& xs, const std::vector<double>& ys)
+bool TaskCommon::reportSlice(const char* tag, Simulator* sim,
+                             const std::vector<double>& xs, const std::vector<double>& ys)
 {
     std::vector<double> ils;
     std::vector<bool> status;

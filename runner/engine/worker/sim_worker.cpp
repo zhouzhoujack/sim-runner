@@ -28,14 +28,22 @@ SimWorker::SimWorker(std::string name, std::string libPath, std::string respQueu
 
 SimWorker::~SimWorker()
 {
+    if (simThread_.joinable())
+    {
+        if (simRunning_.load() && cancelFn_)
+            cancelFn_();
+        simThread_.join();
+    }
+
     if (handle_)
         dlclose(handle_);
-    LOGI << logTag() << "~SimWorker() done";
+
+    LOGD << logTag() << "~SimWorker() done";
 }
 
 std::string SimWorker::logTag() {
     std::ostringstream oss;
-    oss << "(" << name_ << ") ";
+    oss << "(" << pid_ << ": " << name_ << ") ";
     return oss.str();
 }
 
@@ -76,6 +84,7 @@ bool SimWorker::loadLibrary(std::string *err)
     }
 
     handle_ = h;
+    LOGI << logTag() << "Library loaded successfully";
     return true;
 }
 
@@ -107,7 +116,7 @@ bool SimWorker::handleCommand()
     const auto m = IpcMsgQueueHelper::parse_msg(buf);
     const std::string cmd_type = m.count("evt") ? m.at("evt") : "";
 
-    LOGI << logTag() << "cmd type:" << cmd_type;
+    LOGI << logTag() << "command type:" << cmd_type;
 
     if (cmd_type == "cancel")
     {
@@ -115,7 +124,6 @@ bool SimWorker::handleCommand()
         if (cancelFn_) cancelFn_();
         return true;
     }
-
     if(cmd_type == "setting")
     {
         std::string func = m.at("func");
@@ -182,9 +190,15 @@ bool SimWorker::handleCommand()
                 std::vector<double> xVec, yVec, rVec;
                 xVec.reserve(pts.size());
                 yVec.reserve(pts.size());
-                for (const SimPoint& p : pts) { xVec.push_back(p.x()); yVec.push_back(p.y()); }
+                for (const SimPoint& p : pts) { 
+                    xVec.push_back(p.x()); 
+                    yVec.push_back(p.y()); 
+                }
+
                 ok = getIntensityFn_(xVec, yVec, &rVec);
-                if (ok && shm_) shm_->write(encodeDoubles(rVec));
+
+                if (ok && shm_) 
+                    shm_->write(encodeDoubles(rVec));
             }
             sendResult(IpcMsgQueueHelper::build_msg("result", {{"ok", ok ? "1" : "0"}}));
             return true;
@@ -253,7 +267,10 @@ bool SimWorker::handleCommand()
 
             // Run the (potentially long) simulation on a background thread so the
             // worker keeps listening and can honour a manual-cancel request.
-            std::thread simThread([this]() {
+            if (simThread_.joinable())
+                simThread_.join();
+
+            simThread_ = std::thread([this]() {
                 const bool ok = doSimulationFn_();
                 simRunning_.store(false);
                 auto msg = IpcMsgQueueHelper::build_msg("result", {
@@ -262,10 +279,8 @@ bool SimWorker::handleCommand()
                 });
                 sendResult(msg);
             });
-            simThread.detach();
         }
     } 
-
     else if (cmd_type == "config")
     {
         // SimParams 通过共享内存传输（工艺参数下发），解码后交给 sim lib
@@ -276,9 +291,15 @@ bool SimWorker::handleCommand()
         sendResult(IpcMsgQueueHelper::build_msg("configured", {{"ok", ok ? "1" : "0"}}));
         return true;
     }
-
     else if (cmd_type == "shutdown")
     {
+        LOGI << logTag() << "run shutting down simulation worker command.";
+        if (simThread_.joinable())
+        {
+            if (simRunning_.load() && cancelFn_)
+                cancelFn_();
+            simThread_.join();
+        }
         resp_->send(IpcMsgQueueHelper::build_msg("bye", {{"name", name_}}));
         return false;
     }
@@ -302,15 +323,14 @@ bool SimWorker::run()
     }
 
     const SimLibInfo* info = infoFn_();
-    resp_->send(IpcMsgQueueHelper::build_msg("hello",
-                               {
-                                {"name", name_},
-                                {"lib", libPath_},
-                                {"libname", info->name},
-                                {"version", info->version}
-                                }
-                            ));
-    LOGI << logTag() << "loaded " << info->name << " v"<< info->version;
+    std::string msg = IpcMsgQueueHelper::build_msg("hello", {
+                                  {"name", name_},
+                                  {"lib", libPath_},
+                                  {"libname", info->name},
+                                  {"version", info->version}});
+    resp_->send(msg);
+    
+    LOGI << logTag() << "dlopen " << info->name << " v"<< info->version << " successfully.";
 
     while(true){
         bool flag = handleCommand();
