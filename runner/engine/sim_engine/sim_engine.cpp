@@ -56,6 +56,9 @@ struct SimEngine::SimEngineImpl
     {
         worker.name = name;
         worker.lib = libPath;
+        resQueueName_ = resQueueName(worker.name);
+        cmdQueueName_ = cmdQueueName(worker.name);
+        shmName_ = shmNameOf(worker.name);
         LOGI << "created for worker: " << name ;
     }
 
@@ -142,16 +145,20 @@ struct SimEngine::SimEngineImpl
             worker.pid = -1;
         }
 
-        IpcMsgQueueHelper::remove(cmdQueueName(worker.name));
-        IpcShmHelper::remove(shmNameOf(worker.name));
-        IpcMsgQueueHelper::remove(resQueueName());
+        IpcMsgQueueHelper::remove(cmdQueueName_);
+        IpcShmHelper::remove(shmName_);
+        IpcMsgQueueHelper::remove(resQueueName_);
 
         started = false;
     }
 
     Worker worker;  
     bool started = false;
-    
+
+    std::string resQueueName_;
+    std::string cmdQueueName_;
+    std::string shmName_;
+
     std::unique_ptr<IpcMsgQueue> cmdMq;
     std::unique_ptr<IpcMsgQueue> resp;  
     std::unique_ptr<IpcShm> shm;
@@ -181,13 +188,13 @@ bool SimEngine::start()
         return true;
 
     // Clean up possibly leftover IPC queues / shared memory
-    IpcMsgQueueHelper::remove(resQueueName());
-    IpcMsgQueueHelper::remove(cmdQueueName(impl_->worker.name));
-    IpcShmHelper::remove(shmNameOf(impl_->worker.name));
+    IpcMsgQueueHelper::remove(impl_->resQueueName_);
+    IpcMsgQueueHelper::remove(impl_->cmdQueueName_);
+    IpcShmHelper::remove(impl_->shmName_);
 
-    impl_->resp = IpcMsgQueueHelper::openOrCreate(resQueueName(), kQueueCount, kMaxMsgSize);
-    impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(cmdQueueName(impl_->worker.name), kQueueCount, kMaxMsgSize);
-    impl_->shm = IpcShmHelper::openOrCreate(shmNameOf(impl_->worker.name), kMaxShmSize);
+    impl_->resp = IpcMsgQueueHelper::openOrCreate(impl_->resQueueName_, kQueueCount, kMaxMsgSize);
+    impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(impl_->cmdQueueName_, kQueueCount, kMaxMsgSize);
+    impl_->shm = IpcShmHelper::openOrCreate(impl_->shmName_, kMaxShmSize);
 
     if (!impl_->resp || !impl_->cmdMq || !impl_->shm)
     {
@@ -198,7 +205,7 @@ bool SimEngine::start()
 
     const std::string workerExe = appDir() + "/sim_worker";
     Worker& w = impl_->worker;
-    w.pid = createWorker(workerExe, w.name, w.lib, resQueueName());
+    w.pid = createWorker(workerExe, w.name, w.lib, impl_->resQueueName_);
     LOGI << "created worker: " << w.name << " pid: " << w.pid;
 
     // SIM_WORKER_WAIT_DEBUG 下 worker 会等待调试器附加，放宽 hello 超时
@@ -247,7 +254,7 @@ bool SimEngine::configure(const SimParams& params)
         return false;
     }
     const std::string msgId = impl_->sendCmdWithId("config", {{"tag", num(t)},
-                                                     {"shm", shmNameOf(worker)}});
+                                                     {"shm", impl_->shmName_}});
     std::map<std::string, std::string> r;
     if (!impl_->recvMatching("configured", &r, msgId, 30000))
     {
@@ -315,7 +322,7 @@ bool SimEngine::getProgress(int* cur, int* total)
 
     const std::string msgId = impl_->sendCmdWithId("query", {
         {"func", "get_progress"},
-        {"shm", shmNameOf(impl_->worker.name)}
+        {"shm", impl_->shmName_}
     });
 
     std::map<std::string, std::string> r;
@@ -378,7 +385,7 @@ bool SimEngine::setPolys(const LayoutPolysMap& polys)
     }
     const std::string msgId = impl_->sendCmdWithId("setting", {
         {"func", "set_pattern"},
-        {"shm", shmNameOf(impl_->worker.name)}
+        {"shm", impl_->shmName_}
     });
 
     std::map<std::string, std::string> r;
@@ -412,7 +419,7 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
     }
     const std::string msgId = impl_->sendCmdWithId("query", {
         {"func", "get_intensity"},
-        {"shm", shmNameOf(impl_->worker.name)}
+        {"shm", impl_->shmName_}
     });
 
     std::map<std::string, std::string> r;
@@ -438,7 +445,7 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
 
     const std::string msgId = impl_->sendCmdWithId("query", {
         {"func", "get_contour_polys"},
-        {"shm", shmNameOf(impl_->worker.name)}
+        {"shm", impl_->shmName_}
     });
 
     std::map<std::string, std::string> r;
@@ -476,7 +483,7 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
     }
     const std::string msgId = impl_->sendCmdWithId("query", {
         {"func", "get_slice_data"},
-        {"shm", shmNameOf(impl_->worker.name)}
+        {"shm", impl_->shmName_}
     });
 
     std::map<std::string, std::string> r;

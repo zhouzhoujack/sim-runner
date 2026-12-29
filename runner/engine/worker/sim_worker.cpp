@@ -24,6 +24,8 @@ SimWorker::SimWorker(std::string name, std::string libPath, std::string respQueu
       respQueue_(std::move(respQueue))
 {
     pid_ = getpid();
+    cmdQueueName_ = cmdQueueName(name_);
+    shmName_ = shmNameOf(name_);
 }
 
 SimWorker::~SimWorker()
@@ -91,8 +93,8 @@ bool SimWorker::loadLibrary(std::string *err)
 bool SimWorker::openQueues()
 {
     resp_ = IpcMsgQueueHelper::openOrCreate(respQueue_, kQueueCount, kMaxMsgSize);
-    cmd_ = IpcMsgQueueHelper::openOrCreate(cmdQueueName(name_), kQueueCount, kMaxMsgSize);
-    shm_ = IpcShmHelper::openOrCreate(shmNameOf(name_), kMaxShmSize);
+    cmd_ = IpcMsgQueueHelper::openOrCreate(cmdQueueName_, kQueueCount, kMaxMsgSize);
+    shm_ = IpcShmHelper::openOrCreate(shmName_, kMaxShmSize);
     return resp_ && cmd_ && shm_;
 }
 

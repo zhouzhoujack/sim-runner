@@ -13,9 +13,9 @@ using bg_message_queue = boost::interprocess::message_queue;
 constexpr int kQueueCount = 128;    // max messages per queue
 constexpr int kMaxMsgSize = 4096;   // max bytes per message
 
-inline std::string resQueueName() 
-{ 
-    return "sim_resp"; 
+inline std::string resQueueName(const std::string& worker) 
+{
+    return "sim_res_" + worker;
 }
 
 inline std::string cmdQueueName(const std::string& worker) {
