@@ -16,6 +16,8 @@ public:
 
     SimLibHandle* addSimLib(const std::string& name, const std::string& libPath);
 
+    bool removeSimLib(const std::string& name);
+
     SimLibHandle* get(const std::string& name);
 
     std::vector<SimLibHandle*> handles();
