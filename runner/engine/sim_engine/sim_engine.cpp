@@ -41,12 +41,20 @@ bool workerDebugWaitEnabled()
 pid_t createWorker(const std::string& exe, const std::string& name, const std::string& lib, const std::string& respQueue)
 {
     const pid_t pid = fork();
+    if (pid < 0)
+    {
+        const int err = errno;
+        LOGE << "fork failed, errno: " << err<< ", reason: " << std::strerror(err);
+        return -1;
+    }
+
     if (pid == 0)
     {
         LOGI << "create sim worker: " << exe;
         execl(exe.c_str(), "sim_worker", name.c_str(), lib.c_str(), respQueue.c_str(), static_cast<char*>(nullptr));
         _exit(127);
     }
+
     return pid;
 }
 
@@ -325,7 +333,7 @@ bool SimEngine::start()
         impl_->cleanup();
         return false;
     }
-    
+
     if (hello["name"] == w.name)
     {
         w.lib = hello["lib"];
