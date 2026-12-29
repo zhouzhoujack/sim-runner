@@ -28,6 +28,11 @@ bool IpcMsgQueue::send(const std::string& msg, unsigned priority)
     return true;
 }
 
+bool IpcMsgQueue::trySend(const std::string& msg, unsigned priority)
+{
+    return mq_.try_send(msg.data(), msg.size(), priority);
+}
+
 bool IpcMsgQueue::tryReceive(std::string* msg)
 {
     if (!msg) 

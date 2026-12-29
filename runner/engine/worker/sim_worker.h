@@ -12,7 +12,7 @@
 
 
 using SimLibInfoFn      = const SimLibInfo* (*)();
-using SimLibSetDbuuFn = void (*)(double);
+using SimLibSetDbuuFn = bool (*)(double);
 using SimLibSetSimBoxFn = bool (*)(const SimBox*);
 using SimLibSetParamsFn = bool (*)(const SimParams*);
 using SimLibDoSimulationFn = bool (*)();
