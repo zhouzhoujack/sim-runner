@@ -42,6 +42,8 @@ public:
 
     const SimConfig& config() const;
 
+    int id() const;
+
 private:
     void release();
 

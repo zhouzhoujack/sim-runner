@@ -26,6 +26,16 @@ SimLibHandle* SimLibManager::addSimLib(const std::string& name, const std::strin
     return raw;
 }
 
+bool SimLibManager::removeSimLib(const std::string& name)
+{
+    auto it = sim_handles_.find(name);
+    if (it == sim_handles_.end())
+        return false;
+
+    sim_handles_.erase(it);
+    return true;
+}
+
 SimLibHandle* SimLibManager::get(const std::string& name)
 {
     auto it = sim_handles_.find(name);

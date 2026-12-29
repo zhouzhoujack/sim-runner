@@ -88,6 +88,11 @@ const SimConfig& Simulator::config() const
     return config_; 
 }
 
+int Simulator::id() const
+{
+    return id_;
+}
+
 void Simulator::release()
 {
     if (engine_)

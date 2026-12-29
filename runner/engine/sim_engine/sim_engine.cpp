@@ -218,7 +218,7 @@ struct SimEngine::SimEngineImpl
             reapWorker(WNOHANG);
             return;
         }
-        
+
         while (reapWorker(0) == ChildState::Running) {
 
         }
@@ -325,6 +325,7 @@ bool SimEngine::start()
         impl_->cleanup();
         return false;
     }
+    
     if (hello["name"] == w.name)
     {
         w.lib = hello["lib"];
