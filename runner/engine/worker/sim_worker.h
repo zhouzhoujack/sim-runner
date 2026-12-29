@@ -48,6 +48,8 @@ private:
     std::string name_;
     std::string libPath_;
     std::string respQueue_;
+    std::string cmdQueueName_;
+    std::string shmName_;
 
     void* handle_ = nullptr;
 
