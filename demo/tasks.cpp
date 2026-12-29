@@ -65,6 +65,14 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     simulator->setSimBox(box);
     simulator->setPolys(polys);
 
+    SimParams params;
+    params.node_nm = config.nodeNm;
+    if (!simulator->setParams(params))
+    {
+        LOGE << "[" << tag << "] setParams(node=" << params.node_nm << ") failed";
+        return false;
+    }
+
     // 4. run doSimulation()
     const bool simOk = TaskCommon::runSimWithProgress("task 0", simulator);
     LOGI << "[task 0] doSimulation ok=" << simOk << " (true => run to completion)";

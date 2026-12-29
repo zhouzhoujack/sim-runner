@@ -42,6 +42,7 @@ public:
     ~IpcMsgQueue();
 
     bool send(const std::string& msg, unsigned priority = 0);
+    bool trySend(const std::string& msg, unsigned priority = 0);
     bool tryReceive(std::string* msg);
     bool receive(std::string* msg);
 

@@ -302,7 +302,7 @@ SIM_EXTERN_C bool set_sim_box(const SimBox *sim_box)
     return SimulationImpl::instance()->setSimBox(sim_box);
 }
 
-SIM_EXTERN_C bool sim_lib_set_params(const SimParams* params)
+SIM_EXTERN_C bool set_sim_params(const SimParams* params)
 {
     return SimulationImpl::instance()->setParams(params);
 }

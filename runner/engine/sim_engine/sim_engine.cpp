@@ -1,6 +1,9 @@
 #include "sim_engine.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <exception>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <chrono>
@@ -125,31 +128,119 @@ struct SimEngine::SimEngineImpl
         }
     }
 
+    enum class ChildState { Running, Gone, Error };
+
+    ChildState reapWorker(int options)
+    {
+        const pid_t pid = worker.pid;
+        if (pid <= 0)
+            return ChildState::Gone;
+
+        int status = 0;
+        pid_t rc;
+        do {
+            rc = ::waitpid(pid, &status, options);
+        } while (rc == -1 && errno == EINTR);
+
+        if (rc == 0)
+            return ChildState::Running;
+
+        if (rc == -1)
+        {
+            const int err = errno;
+            if (err != ECHILD)
+            {
+                LOGE << "waitpid failed, pid=" << pid << " errno=" << err;
+                return ChildState::Error;
+            }
+            // No longer our child. Never signal this PID again.
+            LOGW << "worker already reaped, pid=" << pid;
+        }
+        else if (WIFSIGNALED(status))
+        {
+            LOGW << "worker pid=" << pid << " terminated by signal " << WTERMSIG(status);
+        }
+        else if (WIFEXITED(status))
+        {
+            LOGI << "worker pid=" << pid << " exit code=" << WEXITSTATUS(status);
+        }
+        else
+            return ChildState::Running;
+
+        worker.pid = -1;
+        return ChildState::Gone;
+    }
+
+    ChildState waitForWorker(int timeoutMs)
+    {
+        using namespace std::chrono;
+        const auto deadline = steady_clock::now() + milliseconds(timeoutMs);
+        while (true)
+        {
+            const auto state = reapWorker(WNOHANG);
+            if (state != ChildState::Running || steady_clock::now() >= deadline)
+                return state;
+            ::usleep(20000);
+        }
+    }
+
+    // Only this engine reaps its worker. Stop other API calls before shutdown.
+    void stopWorker()
+    {
+        if (reapWorker(WNOHANG) != ChildState::Running)
+            return ;
+
+        // A crashed worker cannot acknowledge shutdown. Even a "bye"
+        // would not guarantee the worker finished its destructors.
+        bool sent = false;
+        try
+        {
+            sent = cmdMq && cmdMq->trySend(IpcMsgQueueHelper::build_msg("shutdown"));
+        }
+        catch (const std::exception& e)
+        {
+            LOGW << "cannot send shutdown: " << e.what();
+        }
+
+        if (sent && waitForWorker(10000) != ChildState::Running)
+            return;
+
+        if (::kill(worker.pid, SIGTERM) == -1 && errno != ESRCH)
+        {
+            LOGE << "SIGTERM failed for pid=" << worker.pid << " errno=" << errno;
+        }
+        if (waitForWorker(1000) != ChildState::Running)
+            return;
+
+        if (::kill(worker.pid, SIGKILL) == -1 && errno != ESRCH)
+        {
+            LOGE << "SIGKILL failed for pid=" << worker.pid << " errno=" << errno;
+            reapWorker(WNOHANG);
+            return;
+        }
+        
+        while (reapWorker(0) == ChildState::Running) {
+
+        }
+    }
+
     void cleanup()
     {
-        if (worker.pid > 0)
-        {
-            const std::string msgId = sendCmdWithId("shutdown");
+        started = false;
 
-            std::map<std::string, std::string> bye;
-            if (!recvMatching("bye", &bye, msgId, 10*1000))
-            {
-                LOGE << "timeout waiting for worker bye";
-                return ;
-            }
+        if (worker.pid <= 0 && !cmdMq && !resp && !shm)
+            return;
 
-            LOGI << "recive bye form worker.";
-            
-            int status = 0;
-            waitpid(worker.pid, &status, 0);
-            worker.pid = -1;
-        }
+        stopWorker();
+
+        pendingMsgs.clear();
+        cmdMq.reset();
+        resp.reset();
+        shm.reset();
 
         IpcMsgQueueHelper::remove(cmdQueueName_);
         IpcShmHelper::remove(shmName_);
         IpcMsgQueueHelper::remove(resQueueName_);
-
-        started = false;
     }
 
     Worker worker;  
@@ -187,6 +278,12 @@ bool SimEngine::start()
     if (impl_->started) 
         return true;
 
+    if (impl_->worker.pid > 0)
+    {
+        LOGE << "previous worker has not been reaped";
+        return false;
+    }
+
     // Clean up possibly leftover IPC queues / shared memory
     IpcMsgQueueHelper::remove(impl_->resQueueName_);
     IpcMsgQueueHelper::remove(impl_->cmdQueueName_);
@@ -206,6 +303,12 @@ bool SimEngine::start()
     const std::string workerExe = appDir() + "/sim_worker";
     Worker& w = impl_->worker;
     w.pid = createWorker(workerExe, w.name, w.lib, impl_->resQueueName_);
+    if (w.pid < 0)
+    {
+        LOGE << "fork failed, errno=" << errno;
+        impl_->cleanup();
+        return false;
+    }
     LOGI << "created worker: " << w.name << " pid: " << w.pid;
 
     // SIM_WORKER_WAIT_DEBUG 下 worker 会等待调试器附加，放宽 hello 超时

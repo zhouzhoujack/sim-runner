@@ -65,7 +65,7 @@ bool SimWorker::loadLibrary(std::string *err)
     infoFn_ = reinterpret_cast<SimLibInfoFn>(dlsym(h, "sim_lib_info"));
     setDbuuFn_ = reinterpret_cast<SimLibSetDbuuFn>(dlsym(h, "set_dbuu"));
     setSimBoxFn_ = reinterpret_cast<SimLibSetSimBoxFn>(dlsym(h, "set_sim_box"));
-    setParamsFn_ = reinterpret_cast<SimLibSetParamsFn>(dlsym(h, "sim_lib_set_params"));
+    setParamsFn_ = reinterpret_cast<SimLibSetParamsFn>(dlsym(h, "set_sim_params"));
     doSimulationFn_ = reinterpret_cast<SimLibDoSimulationFn>(dlsym(h, "do_simulation"));
     setPatternFn_ = reinterpret_cast<SimLibSetPatternFn>(dlsym(h, "set_pattern"));
     getIntensityFn_ = reinterpret_cast<SimLibGetIntensityFn>(dlsym(h, "get_intensity"));
