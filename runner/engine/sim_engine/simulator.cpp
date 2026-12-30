@@ -13,12 +13,12 @@ Simulator::Simulator(int id, SimLibHandle* lib_handle, SimConfig config)
       engine_(std::make_unique<SimEngine>(lib_handle_->name() + "_" + std::to_string(id_), lib_handle_->libPath())),
       config_(std::move(config))
 {
-    LOGI << "Simulator created with ID: " << id_;
+    LOGI << "simulator created with ID: " << id_ << " lib: " << lib_handle_->name();
 }
 
 Simulator::~Simulator()
 {
-    LOGI << "Simulator with ID: " << id_ << " is being destroyed.";
+    LOGI << "simulator with ID: " << id_ << " is being destroyed.";
     release();
 }
 

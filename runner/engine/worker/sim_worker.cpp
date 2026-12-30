@@ -310,19 +310,19 @@ bool SimWorker::handleCommand()
     return true;
 }
 
-bool SimWorker::run()
+WorkerExitCode SimWorker::run()
 {
     std::string err;
     if (!loadLibrary(&err))
     {
         LOGE << logTag() << "failed to load simulation library: " << err;
-        return false;
+        return WorkerExitCode::LoadLibFailed;
     }
 
     if (!openQueues())
     {
         LOGE << logTag() << " failed to open IPC queues";
-        return false;
+        return WorkerExitCode::IpcInitFailed;
     }
 
     const SimLibInfo* info = infoFn_();
@@ -342,5 +342,5 @@ bool SimWorker::run()
         }
     }
 
-    return true;
+    return WorkerExitCode::Success;
 }

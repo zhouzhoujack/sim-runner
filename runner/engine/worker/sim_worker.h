@@ -9,6 +9,7 @@
 #include "geo.h"
 #include "ipc_msg_queue.h"
 #include "ipc_shm.h"
+#include "worker_exit_code.h"
 
 
 using SimLibInfoFn      = const SimLibInfo* (*)();
@@ -33,7 +34,7 @@ public:
     SimWorker(const SimWorker&) = delete;
     SimWorker& operator=(const SimWorker&) = delete;
 
-    bool run();
+    WorkerExitCode run();
 
 private:
     std::string logTag();
