@@ -19,6 +19,7 @@
 #include "ipc_msg_queue.h"
 #include "ipc_shm.h"
 #include "simlib_utils.h"
+#include "worker_exit_code.h"
 
 // ------------------------------------------------
 //  helper func
@@ -52,7 +53,7 @@ pid_t createWorker(const std::string& exe, const std::string& name, const std::s
     {
         LOGI << "create sim worker: " << exe;
         execl(exe.c_str(), "sim_worker", name.c_str(), lib.c_str(), respQueue.c_str(), static_cast<char*>(nullptr));
-        _exit(127);
+        _exit(static_cast<int>(WorkerExitCode::ExecFailed));
     }
 
     return pid;
@@ -132,7 +133,7 @@ struct SimEngine::SimEngineImpl
             const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
             if (elapsed >= timeoutMs)
                 return false;
-            usleep(20000);
+            usleep(20*1000);
         }
     }
 

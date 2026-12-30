@@ -9,6 +9,7 @@
 #include "log_helper.h"
 
 #include "sim_worker.h"
+#include "worker_exit_code.h"
 
 namespace {
 
@@ -39,7 +40,7 @@ int main(int argc, char** argv)
     if (argc < 4)
     {
         LOGE << "Usage: sim_worker <name> <simulation library path> <response queue name>";
-        return 2;
+        return static_cast<int>(WorkerExitCode::InvalidArgument);
     }
 
     std::string worker_name = argv[1];
@@ -57,13 +58,13 @@ int main(int argc, char** argv)
         LOGI << "debugger attached, continuing";
     }
 
-    bool ok = false;
+    WorkerExitCode code = WorkerExitCode::Failure;
     {
         SimWorker worker(worker_name, lib_path, queue_name);
-        ok = worker.run();
+        code = worker.run();
+    }
 
-        LOGD << "stop with code: " << ok;
-    }  
+    LOGD << "stop with code: " << static_cast<int>(code);
 
-    return ok;
+    return static_cast<int>(code);
 }
