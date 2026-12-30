@@ -87,5 +87,3 @@ cmake -U toolkit_DIR -S "$SCRIPT_DIR/demo" -B "$BUILD_DIR/demo" "-DCMAKE_BUILD_T
 cmake --build "$BUILD_DIR/demo" -j4
 
 merge_compile_commands
-
-echo "   build finished"
