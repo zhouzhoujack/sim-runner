@@ -15,8 +15,8 @@ SimPolygon makePoly(std::initializer_list<SimPoint> pts)
 {
     SimPolygon poly;
     for (const SimPoint& p : pts)
-        boost::geometry::append(poly, p);   // 依次追加外环顶点
-    boost::geometry::correct(poly);         // 闭合环并规整顶点顺序
+        boost::geometry::append(poly, p);
+    boost::geometry::correct(poly);        
     return poly;
 }
 
@@ -28,7 +28,6 @@ SimPolygon makePoly(std::initializer_list<SimPoint> pts)
 bool sim_task_0(const std::string& dir, SimLibManager* mgr)
 {
     const char* tag = "task 0";
-    LOGI << "[task 0]: run v0.1.0 simulation lib...";
 
     // 1. load v0.1.0 sim lib
     std::string libpath = dir + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0";
@@ -152,10 +151,6 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
         LOGE << "[" << tag << "] setPolys failed (layers=" << polys.size() << ")";
         return false;
     }
-    LOGI << "[" << tag << "] inputs ready: dbuu=" << 1000.0
-         << ", sim box=[" << box.min_corner().x() << "," << box.min_corner().y()
-         << "]x[" << box.max_corner().x() << "," << box.max_corner().y()
-         << "], layout layers=" << polys.size();
 
     // 5) doSimulation：v2 为真实长任务模型（7nm，10 tick x 1s），进度条 + 可中断
     const bool simOk = TaskCommon::runSimWithProgress(tag, simulator);
@@ -166,35 +161,32 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
         std::vector<double> xs, ys;
         TaskCommon::makeSampleGrid(0.0, 6.0, 24, 0.0, 4.0, 16, &xs, &ys);  // 0.25um 采样网格
         TaskCommon::reportIntensity(tag, simulator, xs, ys);
-    }
 
-    TaskCommon::reportContours(tag, simulator);
+        TaskCommon::reportContours(tag, simulator);
 
-    {
-        std::vector<double> xs, ys;
-        TaskCommon::makeSampleLine(0.0, 6.0, 24, 2.0, &xs, &ys);  // 沿 y=2.0 的水平扫描线
-        TaskCommon::reportSlice(tag, simulator, xs, ys);
+        std::vector<double> xs1, ys1;
+        TaskCommon::makeSampleLine(0.0, 6.0, 24, 2.0, &xs1, &ys1);  // 沿 y=2.0 的水平扫描线
+        TaskCommon::reportSlice(tag, simulator, xs1, ys1);
     }
 
     return true;
 }
-
 
 bool sim_task_2(const std::string& dir, SimLibManager* mgr)
 {
     const char* tag = "task 2";
     LOGI << "[task 2]: same v1 handle, different process node...";
 
-    // 1) 复用 task_0 注册过的 v1 handle（同一 .so，不再 dlopen）
+    // 1) 复用 task_0 注册过的 v1 handle
     SimLibHandle* lib = mgr->get("simlib_0.1.0");
-    if (!lib)
-        lib = TaskCommon::loadSimLib(mgr, tag, "simlib_0.1.0", dir + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0");
+
     if (!lib)
         return false;
 
     // 2) 在同一个 v1 handle 上新开一个 simulator
     const SimBox box(SimPoint(0.0, 0.0), SimPoint(12.0, 8.0));
     SimConfig config{250, "inv_chain", {{0.0, 0.0}, {12.0, 0.0}, {12.0, 8.0}, {0.0, 8.0}}};
+    
     Simulator* simulator = TaskCommon::startSimulator(tag, lib, config);
     if (!simulator)
         return false;
@@ -241,10 +233,6 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
         LOGE << "[" << tag << "] setPolys failed (layers=" << polys.size() << ")";
         return false;
     }
-    LOGI << "[" << tag << "] inputs ready: dbuu=" << 1000.0
-         << ", sim box=[" << box.min_corner().x() << "," << box.min_corner().y()
-         << "]x[" << box.max_corner().x() << "," << box.max_corner().y()
-         << "], layout layers=" << polys.size();
 
     // 4) 下发“不同工艺参数”：老工艺 0.25um(250nm)，其余字段保持默认
     SimParams legacyParams;

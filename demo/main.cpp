@@ -8,20 +8,21 @@
 int main()
 {
     toolkit::logkit::set_program_name("sim_runner");
+    toolkit::logkit::set_verbosity(10);
 
     const std::string dir = appDir();
-    LOGI << "sim lib path: " << dir;
+    LOGD << "app lib path: " << dir;
 
     {
         SimLibManager mgr;
 
-        // single load v1.0 sim lib —— 完整流程走 task_common 的公用函数，仅保留 v1 特有参数/版图
+        // task 0: load v1.0 sim lib 
         sim_task_0(dir, &mgr);
 
-        // single load v2.0 sim lib —— 完整流程走 task_common 的公用函数，仅保留 v2 特有参数/版图
+        // task 1: single load v2.0 sim lib
         // sim_task_1(dir, &mgr);
 
-        // task 2：复用 v1.0 sim lib —— 用不同工艺参数跑仿真
+        // task 2: reuse v1.0 sim lib
         // sim_task_2(dir, &mgr);
     }  
 

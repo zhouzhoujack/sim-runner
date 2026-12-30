@@ -19,7 +19,6 @@ public:
 
     static Simulator* startSimulator(const char* tag, SimLibHandle* lib, const SimConfig& config);
 
-
     static bool runSimWithProgress(const char* tag, Simulator* simulator, int cancelAfterMs = 0);
 
     static void makeSampleGrid(double x0, double x1, unsigned nx,

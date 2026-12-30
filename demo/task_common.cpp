@@ -102,6 +102,7 @@ SimLibHandle* TaskCommon::loadSimLib(SimLibManager* mgr, const char* tag, const 
         LOGE << "[" << tag << "] sim lib already registered: " << verName;
         return nullptr;
     }
+    
     LOGI << "[" << tag << "] sim lib: " << verName << " -> " << libPath;
     return lib;
 }
@@ -130,8 +131,10 @@ void TaskCommon::makeSampleGrid(double x0, double x1, unsigned nx,
 {
     if (!xs || !ys || nx == 0 || ny == 0)
         return;
+
     xs->clear();
     ys->clear();
+
     for (unsigned i = 0; i <= nx; ++i)
     {
         const double x = x0 + (x1 - x0) * i / nx;
@@ -150,6 +153,7 @@ void TaskCommon::makeSampleLine(double x0, double x1, unsigned n, double y,
         return;
     xs->clear();
     ys->clear();
+
     for (unsigned k = 0; k <= n; ++k)
     {
         xs->push_back(x0 + (x1 - x0) * k / n);
@@ -169,10 +173,12 @@ bool TaskCommon::reportIntensity(const char* tag, Simulator* sim,
 
     double iMin = 0.0, iMax = 0.0, iSum = 0.0;
     int aboveHalf = 0;
+
     if (!intensity.empty())
     {
         iMin = iMax = intensity[0];
     }
+
     for (double v : intensity)
     {
         if (v < iMin) iMin = v;
@@ -180,7 +186,9 @@ bool TaskCommon::reportIntensity(const char* tag, Simulator* sim,
         iSum += v;
         if (v > 0.5) ++aboveHalf;
     }
+
     const double iMean = intensity.empty() ? 0.0 : iSum / intensity.size();
+
     LOGI << "[" << tag << "] getIntensity ok: samples=" << intensity.size()
          << ", min=" << iMin << ", max=" << iMax << ", mean=" << iMean
          << ", >0.5 count=" << aboveHalf;
@@ -219,9 +227,13 @@ bool TaskCommon::reportSlice(const char* tag, Simulator* sim,
     int okN = 0;
     for (bool s : status)
         if (s) ++okN;
+
     double peak = 0.0;
+    
     for (double v : ils)
-        if (v > peak) peak = v;
+        if (v > peak) 
+            peak = v;
+    
     LOGI << "[" << tag << "] getSliceData ok: points=" << ils.size()
          << ", valid=" << okN << ", peak=" << peak;
     return true;

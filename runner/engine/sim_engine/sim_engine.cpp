@@ -1,6 +1,7 @@
 #include "sim_engine.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <exception>
 #include <signal.h>
@@ -84,11 +85,28 @@ struct SimEngine::SimEngineImpl
             cmdMq->send(msg);
     }
 
-    std::string sendCmdWithId(const std::string& evt,
-                              const std::vector<std::pair<std::string, std::string>>& kv = {})
+    std::string sendCmdWithId(const std::string& evt, const std::vector<std::pair<std::string, std::string>>& kv = {})
     {
+        std::lock_guard<std::mutex> lock(respMutex);
+
+        // 检测 Worker 是否存活
+        if (reapWorker(WNOHANG) != ChildState::Running)
+        {
+            LOGE << "worker is not running";
+            started.store(false);
+            return {};
+        }
+
         const std::string msgId = IpcMsgQueueHelper::next_msg_id();
-        sendCmd(IpcMsgQueueHelper::build_msg(evt, msgId, kv));
+        const std::string msg = IpcMsgQueueHelper::build_msg(evt, msgId, kv);
+
+        // 检测消息是否成功发送
+        if (!cmdMq || !cmdMq->trySend(msg))
+        {
+            LOGE << "failed to send command: " << evt;
+            return {};
+        }
+
         return msgId;
     }
 
@@ -101,11 +119,19 @@ struct SimEngine::SimEngineImpl
             return evtMatches && idMatches;
         };
 
+        const bool handshake = evt == "hello";
+
         const auto start = std::chrono::steady_clock::now();
         while (true)
         {
             {
                 std::lock_guard<std::mutex> lock(respMutex);
+
+                if ((!handshake && !started) || !workerAliveLocked())
+                {
+                    return false;
+                }
+
                 for (auto it = pendingMsgs.begin(); it != pendingMsgs.end(); ++it)
                 {
                     if (matches(*it))
@@ -152,7 +178,10 @@ struct SimEngine::SimEngineImpl
         } while (rc == -1 && errno == EINTR);
 
         if (rc == 0)
+        {
+            LOGD << "worker pid=" << pid << " still running";
             return ChildState::Running;
+        }
 
         if (rc == -1)
         {
@@ -173,8 +202,10 @@ struct SimEngine::SimEngineImpl
         {
             LOGI << "worker pid=" << pid << " exit code=" << WEXITSTATUS(status);
         }
-        else
+        else{
+            LOGW << "worker pid=" << pid << " unknown status";
             return ChildState::Running;
+        }
 
         worker.pid = -1;
         return ChildState::Gone;
@@ -193,7 +224,6 @@ struct SimEngine::SimEngineImpl
         }
     }
 
-    // Only this engine reaps its worker. Stop other API calls before shutdown.
     void stopWorker()
     {
         if (reapWorker(WNOHANG) != ChildState::Running)
@@ -252,8 +282,25 @@ struct SimEngine::SimEngineImpl
         IpcMsgQueueHelper::remove(resQueueName_);
     }
 
+    bool workerAliveLocked()
+    {
+        const auto state = reapWorker(WNOHANG);
+
+        if (state == ChildState::Running)
+            return true;
+
+        started.store(false);
+
+        if (state == ChildState::Gone)
+        {
+            LOGE << worker.name<< " worker exited unexpectedly";
+        }
+
+        return false;
+    }
+
     Worker worker;  
-    bool started = false;
+    std::atomic<bool> started{false};
 
     std::string resQueueName_;
     std::string cmdQueueName_;
