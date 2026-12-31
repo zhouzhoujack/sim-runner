@@ -135,10 +135,10 @@ bool SimWorker::handleCommand()
             
             double dbuu = std::atof(m.at("dbuu").c_str());
 
-            setDbuuFn_(dbuu);
+            const bool ok = setDbuuFn_(dbuu);
 
             auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
-                {"ok", "1"}
+                {"ok", ok ? "1" : "0"}
             });
 
             sendResult(msg);

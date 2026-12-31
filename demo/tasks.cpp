@@ -28,6 +28,7 @@ SimPolygon makePoly(std::initializer_list<SimPoint> pts)
 bool sim_task_0(const std::string& dir, SimLibManager* mgr)
 {
     const char* tag = "task 0";
+    LOGI << "[" << tag << "] run v1 simulation lib...";
 
     // 1. load v0.1.0 sim lib
     std::string libpath = dir + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0";
@@ -124,7 +125,7 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
 bool sim_task_1(const std::string& dir, SimLibManager* mgr)
 {
     const char* tag = "task 1";
-    LOGI << "[task 1]: run v2 simulation lib...";
+    LOGI << "[" << tag << "] run v2 simulation lib...";
 
     // 1) 加载并注册 v2.0 sim lib
     SimLibHandle* lib = TaskCommon::loadSimLib(mgr, tag, "simlib_0.2.0", dir + "/../sim-libs/0.2.0/lib/libsimlib.so.0.2.0");
@@ -183,6 +184,13 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
 
     // 5) doSimulation：v2 为真实长任务模型（7nm，10 tick x 1s），进度条 + 可中断
     const bool simOk = TaskCommon::runSimWithProgress(tag, simulator);
+
+    if (!simOk)
+    {
+        LOGE << "[" << tag << "] doSimulation failed.";
+        return false;
+    }
+
     LOGI << "[task 1] doSimulation ok=" << simOk << " (true => run to completion)";
 
     // 6) 拉取仿真结果（v2 7nm 模型已实现，intensity / contour / slice 均有数据）
