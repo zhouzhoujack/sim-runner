@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <thread>
 
@@ -95,6 +96,7 @@ bool SimWorker::openQueues()
     resp_ = IpcMsgQueueHelper::openOrCreate(respQueue_, kQueueCount, kMaxMsgSize);
     cmd_ = IpcMsgQueueHelper::openOrCreate(cmdQueueName_, kQueueCount, kMaxMsgSize);
     shm_ = IpcShmHelper::openOrCreate(shmName_, kMaxShmSize);
+
     return resp_ && cmd_ && shm_;
 }
 
@@ -279,12 +281,23 @@ bool SimWorker::handleCommand()
 
             simThread_ = std::thread([this, msg_id]() {
                 const bool ok = doSimulationFn_();
+
                 simRunning_.store(false);
+
                 auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
                     {"ok", ok ? "1" : "0"},
                     {"canceled", ok ? "0" : "1"}
                 });
-                sendResult(msg);
+
+                try
+                {
+                    sendResult(msg);
+                }
+                catch (const boost::interprocess::interprocess_exception& e)
+                {
+                    LOGE << logTag() << "failed to send simulation result: "<< e.what();
+                    ::_exit(static_cast<int>(WorkerExitCode::Failure));
+                }
             });
         }
     } 
@@ -323,9 +336,22 @@ WorkerExitCode SimWorker::run()
         return WorkerExitCode::LoadLibFailed;
     }
 
-    if (!openQueues())
+    try
     {
-        LOGE << logTag() << " failed to open IPC queues";
+        if (!openQueues())
+        {
+            LOGE << logTag() << " failed to open IPC queues";
+            return WorkerExitCode::IpcInitFailed;
+        }
+    }
+    catch (const boost::interprocess::interprocess_exception& e)
+    {
+        LOGE << logTag() << " failed to open IPC queues: " << e.what();
+        return WorkerExitCode::IpcInitFailed;
+    }
+    catch (const std::exception& e)
+    {
+        LOGE << logTag() << " failed to open IPC queues: " << e.what();
         return WorkerExitCode::IpcInitFailed;
     }
 
@@ -335,15 +361,41 @@ WorkerExitCode SimWorker::run()
                                   {"lib", libPath_},
                                   {"libname", info->name},
                                   {"version", info->version}});
-    resp_->send(msg);
-    
+    try
+    {
+        resp_->send(msg);
+    }
+    catch (const boost::interprocess::interprocess_exception& e)
+    {
+        LOGE << logTag() << " failed to send hello: " << e.what();
+        return WorkerExitCode::IpcInitFailed;
+    }
+    catch (const std::exception& e)
+    {
+        LOGE << logTag() << " failed to send hello: " << e.what();
+        return WorkerExitCode::IpcInitFailed;
+    }
+
     LOGI << logTag() << "dlopen " << info->name << " v"<< info->version << " successfully.";
 
-    while(true){
-        bool flag = handleCommand();
-        if(!flag){
-            break;
+    try
+    {
+        while(true){
+            bool flag = handleCommand();
+            if(!flag){
+                break;
+            }
         }
+    }
+    catch (const boost::interprocess::interprocess_exception& e)
+    {
+        LOGE << logTag() << " command loop IPC error: " << e.what();
+        return WorkerExitCode::Failure;
+    }
+    catch (const std::exception& e)
+    {
+        LOGE << logTag() << " command loop error: " << e.what();
+        return WorkerExitCode::Failure;
     }
 
     return WorkerExitCode::Success;
