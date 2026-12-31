@@ -35,7 +35,8 @@ add_compile_definitions(BOOST_CSTDFLOAT_NO_LIBQUADMATH_SUPPORT)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${SIM_RUNNER_OUTPUT_DIR}")
 
 add_subdirectory(common)
-add_subdirectory(engine)
+add_subdirectory(sim_engine)
+add_subdirectory(sim_worker)
 
 if(BUILD_TESTING)
     add_subdirectory(test)
