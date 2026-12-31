@@ -36,3 +36,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${SIM_RUNNER_OUTPUT_DIR}")
 
 add_subdirectory(common)
 add_subdirectory(engine)
+
+if(BUILD_TESTING)
+    add_subdirectory(test)
+endif()
