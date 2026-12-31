@@ -32,10 +32,20 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     // 1. load v0.1.0 sim lib
     std::string libpath = dir + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0";
     SimLibHandle* lib = TaskCommon::loadSimLib(mgr, tag, "simlib_0.1.0", libpath);
+    if (!lib)
+    {
+        LOGE << "[" << tag << "] failed to load sim lib: " << libpath;
+        return false;
+    }
 
     // 2. create simulator(dlopen libsim.so): sim window 12 x 8 um
     SimConfig config{28, "inv_chain", {{0.0, 0.0}, {12.0, 0.0}, {12.0, 8.0}, {0.0, 8.0}}};
     Simulator* simulator = TaskCommon::startSimulator(tag, lib, config);
+    if (!simulator){
+        LOGE << "[" << tag << "] failed to start simulator.";
+        return false;
+    }
+
     
     {
         SimLibInfo info;
@@ -75,6 +85,13 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     // 4. run doSimulation()
     const bool simOk = TaskCommon::runSimWithProgress("task 0", simulator);
     LOGI << "[task 0] doSimulation ok=" << simOk << " (true => run to completion)";
+
+    if (!simOk)
+    {
+        LOGE << "[" << tag << "] doSimulation failed.";
+        return false;
+    }
+    
 
     // 5. get simulation result
     {
