@@ -109,14 +109,26 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     // 5. get simulation result
     {
         std::vector<double> xs, ys;
-        TaskCommon::makeSampleGrid(0.0, 12.0, 24, 0.0, 8.0, 16, &xs, &ys); 
-        TaskCommon::reportIntensity(tag, simulator, xs, ys);
+        TaskCommon::makeSampleGrid(0.0, 12.0, 24, 0.0, 8.0, 16, &xs, &ys);
+        if (!TaskCommon::reportIntensity(tag, simulator, xs, ys))
+        {
+            LOGE << "[" << tag << "] reportIntensity failed";
+            return false;
+        }
 
-        TaskCommon::reportContours(tag, simulator);
+        if (!TaskCommon::reportContours(tag, simulator))
+        {
+            LOGE << "[" << tag << "] reportContours failed";
+            return false;
+        }
 
         std::vector<double> xs1, ys1;
-        TaskCommon::makeSampleLine(0.0, 12.0, 48, 2.5, &xs1, &ys1); 
-        TaskCommon::reportSlice(tag, simulator, xs1, ys1);
+        TaskCommon::makeSampleLine(0.0, 12.0, 48, 2.5, &xs1, &ys1);
+        if (!TaskCommon::reportSlice(tag, simulator, xs1, ys1))
+        {
+            LOGE << "[" << tag << "] reportSlice failed";
+            return false;
+        }
     }
 
     return true;
@@ -197,13 +209,25 @@ bool sim_task_1(const std::string& dir, SimLibManager* mgr)
     {
         std::vector<double> xs, ys;
         TaskCommon::makeSampleGrid(0.0, 6.0, 24, 0.0, 4.0, 16, &xs, &ys);  // 0.25um 采样网格
-        TaskCommon::reportIntensity(tag, simulator, xs, ys);
+        if (!TaskCommon::reportIntensity(tag, simulator, xs, ys))
+        {
+            LOGE << "[" << tag << "] reportIntensity failed";
+            return false;
+        }
 
-        TaskCommon::reportContours(tag, simulator);
+        if (!TaskCommon::reportContours(tag, simulator))
+        {
+            LOGE << "[" << tag << "] reportContours failed";
+            return false;
+        }
 
         std::vector<double> xs1, ys1;
         TaskCommon::makeSampleLine(0.0, 6.0, 24, 2.0, &xs1, &ys1);  // 沿 y=2.0 的水平扫描线
-        TaskCommon::reportSlice(tag, simulator, xs1, ys1);
+        if (!TaskCommon::reportSlice(tag, simulator, xs1, ys1))
+        {
+            LOGE << "[" << tag << "] reportSlice failed";
+            return false;
+        }
     }
 
     return true;
@@ -291,14 +315,22 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
     TaskCommon::makeSampleGrid(0.125, 11.875, 47, 0.125, 7.875, 31, &xs, &ys);  // 0.25um 偏移网格
 
     LOGI << "[task 2] intensity @ node=250nm (legacy):";
-    TaskCommon::reportIntensity(tag, simulator, xs, ys);
+    if (!TaskCommon::reportIntensity(tag, simulator, xs, ys))
+    {
+        LOGE << "[" << tag << "] reportIntensity failed";
+        return false;
+    }
 
     {
         SimParams advParams;  // 默认 node=14nm（先进工艺）
         if (simulator->setParams(advParams))
         {
             LOGI << "[task 2] intensity @ node=14nm (default):";
-            TaskCommon::reportIntensity(tag, simulator, xs, ys);
+            if (!TaskCommon::reportIntensity(tag, simulator, xs, ys))
+            {
+                LOGE << "[" << tag << "] reportIntensity failed";
+                return false;
+            }
         }
     }
 
@@ -306,7 +338,11 @@ bool sim_task_2(const std::string& dir, SimLibManager* mgr)
     {
         std::vector<double> lx, ly;
         TaskCommon::makeSampleLine(0.0, 12.0, 48, 2.5, &lx, &ly);
-        TaskCommon::reportSlice(tag, simulator, lx, ly);
+        if (!TaskCommon::reportSlice(tag, simulator, lx, ly))
+        {
+            LOGE << "[" << tag << "] reportSlice failed";
+            return false;
+        }
     }
 
     return true;
