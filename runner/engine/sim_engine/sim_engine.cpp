@@ -119,7 +119,13 @@ struct SimEngine::SimEngineImpl
             return evtMatches && idMatches;
         };
 
-        const bool handshake = evt == "hello";
+        bool handshake = (evt == "hello");
+
+        if (!handshake && msgId.empty())
+        {
+            LOGE << "invalid message id";
+            return false;
+        }
 
         const auto start = std::chrono::steady_clock::now();
         while (true)
@@ -466,9 +472,12 @@ bool SimEngine::requestCancel()
         return false;
     }
 
-    // fire-and-forget: the worker calls simlib request_cancel() right away
-    impl_->sendCmdWithId("cancel");
-    LOGI << "manual cancel requested for worker: " << impl_->worker.name;
+    if (impl_->sendCmdWithId("cancel").empty())
+        return false;
+
+    LOGI << "manual cancel requested for worker: "
+         << impl_->worker.name;
+
     return true;
 }
 
