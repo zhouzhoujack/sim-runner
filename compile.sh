@@ -58,7 +58,7 @@ import sys
 
 build_dir = pathlib.Path(sys.argv[1])
 entries = []
-for module in ("runner", "simlibs", "demo"):
+for module in ("runner", "simlibs", "demo", "smoke_test"):
     db = build_dir / module / "compile_commands.json"
     if db.is_file():
         entries.extend(json.loads(db.read_text()))
@@ -85,5 +85,8 @@ cmake --build "$BUILD_DIR/simlibs" -j4
 
 cmake -U toolkit_DIR -S "$SCRIPT_DIR/demo" -B "$BUILD_DIR/demo" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
 cmake --build "$BUILD_DIR/demo" -j4
+
+cmake -U toolkit_DIR -S "$SCRIPT_DIR/smoke_test" -B "$BUILD_DIR/smoke_test" "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" -DSIM_RUNNER_OUTPUT_DIR="$BUILD_DIR"
+cmake --build "$BUILD_DIR/smoke_test" -j4
 
 merge_compile_commands
