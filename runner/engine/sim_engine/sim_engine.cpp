@@ -69,9 +69,14 @@ struct SimEngine::SimEngineImpl
     {
         worker.name = name;
         worker.lib = libPath;
+
         resQueueName_ = resQueueName(worker.name);
         cmdQueueName_ = cmdQueueName(worker.name);
         shmName_ = shmNameOf(worker.name);
+        
+        LOGI << "res queue name: " << resQueueName_;
+        LOGI << "cmd queue name: " << cmdQueueName_;
+        LOGI << "shm name: " << shmName_;
         LOGI << "created for worker: " << name ;
     }
 
