@@ -351,13 +351,16 @@ bool SimEngine::start()
     IpcMsgQueueHelper::remove(impl_->cmdQueueName_);
     IpcShmHelper::remove(impl_->shmName_);
 
-    impl_->resp = IpcMsgQueueHelper::openOrCreate(impl_->resQueueName_, kQueueCount, kMaxMsgSize);
-    impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(impl_->cmdQueueName_, kQueueCount, kMaxMsgSize);
-    impl_->shm = IpcShmHelper::openOrCreate(impl_->shmName_, kMaxShmSize);
-
-    if (!impl_->resp || !impl_->cmdMq || !impl_->shm)
+    try
     {
-        LOGE << "failed to open IPC queues / shared memory";
+        impl_->resp = IpcMsgQueueHelper::openOrCreate(impl_->resQueueName_, kQueueCount, kMaxMsgSize);
+        impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(impl_->cmdQueueName_, kQueueCount, kMaxMsgSize);
+        impl_->shm = IpcShmHelper::openOrCreate(impl_->shmName_, kMaxShmSize);
+    }
+    catch (const boost::interprocess::interprocess_exception& e)
+    {
+        LOGE << "IPC initialization failed: " << e.what();
+
         impl_->cleanup();
         return false;
     }
