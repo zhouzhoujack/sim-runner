@@ -200,8 +200,7 @@ bool SimWorker::handleCommand()
 
                 ok = getIntensityFn_(xVec, yVec, &rVec);
 
-                if (ok && shm_) 
-                    shm_->write(encodeDoubles(rVec));
+                ok = ok && shm_ &&shm_->write(encodeDoubles(rVec));
             }
             sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
@@ -214,7 +213,7 @@ bool SimWorker::handleCommand()
             {
                 SimPolygons polys;
                 ok = getContourPolysFn_(&polys);
-                if (ok && shm_) shm_->write(encodePolygons(polys));
+                ok = ok && shm_ && shm_->write(encodePolygons(polys));
             }
             sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
@@ -231,9 +230,14 @@ bool SimWorker::handleCommand()
                 std::vector<bool> status;
                 pxVec.reserve(pts.size());
                 pyVec.reserve(pts.size());
-                for (const SimPoint& p : pts) { pxVec.push_back(p.x()); pyVec.push_back(p.y()); }
+                for (const SimPoint& p : pts) 
+                { 
+                    pxVec.push_back(p.x()); 
+                    pyVec.push_back(p.y()); 
+                }
+
                 ok = getSliceDataFn_(pxVec, pyVec, &ils, &status);
-                if (ok && shm_) shm_->write(encodeSliceResult(ils, status));
+                ok = ok && shm_ && shm_->write(encodeSliceResult(ils, status));
             }
             sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;

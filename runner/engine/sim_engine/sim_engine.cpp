@@ -113,13 +113,13 @@ struct SimEngine::SimEngineImpl
     bool recvMatching(const std::string& evt, std::map<std::string, std::string>* out, const std::string& msgId = "",
                       int timeoutMs = 3000)
     {
+        bool handshake = (evt == "hello");
+
         auto matches = [&](const std::map<std::string, std::string>& m) {
             const bool evtMatches = m.count("evt") && m.at("evt") == evt;
-            const bool idMatches = msgId.empty() || (m.count("id") && m.at("id") == msgId);
+            const bool idMatches = handshake || (m.count("id") && m.at("id") == msgId);
             return evtMatches && idMatches;
         };
-
-        bool handshake = (evt == "hello");
 
         if (!handshake && msgId.empty())
         {
@@ -388,15 +388,21 @@ bool SimEngine::start()
         return false;
     }
 
-    if (hello["name"] == w.name)
+    if (!hello.count("name") || hello.at("name") != w.name)
     {
-        w.lib = hello["lib"];
-        w.libname = hello["libname"];
-        w.version = hello["version"];
-        LOGI << "worker: " << w.name << " ready for sim lib: " << w.libname << " v" << w.version ;
+        LOGE << "unexpected worker hello";
+
+        impl_->cleanup();
+        return false;
     }
 
+
+    w.lib = hello["lib"];
+    w.libname = hello["libname"];
+    w.version = hello["version"];
+    LOGI << "worker: " << w.name << " ready for sim lib: " << w.libname << " v" << w.version ;
     impl_->started = true;
+
     return true;
 }
 

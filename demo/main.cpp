@@ -20,7 +20,7 @@ int main()
         sim_task_0(dir, &mgr);
 
         // task 1: single load v2.0 sim lib
-        // sim_task_1(dir, &mgr);
+        sim_task_1(dir, &mgr);
 
         // task 2: reuse v1.0 sim lib
         // sim_task_2(dir, &mgr);
