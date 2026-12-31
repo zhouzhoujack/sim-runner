@@ -70,9 +70,21 @@ bool sim_task_0(const std::string& dir, SimLibManager* mgr)
     LOGI << "[task 0] layout polys ready: layers=" << polys.size()
          << ", total polys=" << (l1.size() + l2.size() + l3.size());
 
-    simulator->setDbuu(1000.0);
-    simulator->setSimBox(box);
-    simulator->setPolys(polys);
+    if (!simulator->setDbuu(1000.0))
+    {
+        LOGE << "[" << tag << "] setDbuu failed: " << 1000.0;
+        return false;
+    }
+    if (!simulator->setSimBox(box))
+    {
+        LOGE << "[" << tag << "] setSimBox failed";
+        return false;
+    }
+    if (!simulator->setPolys(polys))
+    {
+        LOGE << "[" << tag << "] setPolys failed (layers=" << polys.size() << ")";
+        return false;
+    }
 
     SimParams params;
     params.node_nm = config.nodeNm;
