@@ -100,10 +100,14 @@ struct SimEngine::SimEngineImpl
         const std::string msgId = IpcMsgQueueHelper::next_msg_id();
         const std::string msg = IpcMsgQueueHelper::build_msg(evt, msgId, kv);
 
-        // 检测消息是否成功发送
-        if (!cmdMq || !cmdMq->trySend(msg))
+        try
         {
-            LOGE << "failed to send command: " << evt;
+            if (!cmdMq || !cmdMq->trySend(msg))
+                return {};
+        }
+        catch (const boost::interprocess::interprocess_exception& e)
+        {
+            LOGE << "IPC send failed: " << e.what();
             return {};
         }
 
@@ -149,22 +153,37 @@ struct SimEngine::SimEngineImpl
                 }
 
                 std::string msg;
-                while (resp->tryReceive(&msg))
+                try
                 {
-                    auto m = IpcMsgQueueHelper::parse_msg(msg);
-                    if (matches(m))
+                    while (resp->tryReceive(&msg))
                     {
-                        if (out) *out = std::move(m);
-                        return true;
+                        auto m = IpcMsgQueueHelper::parse_msg(msg);
+                        if (matches(m))
+                        {
+                            if (out) *out = std::move(m);
+                            return true;
+                        }
+                        pendingMsgs.push_back(std::move(m));
                     }
-                    pendingMsgs.push_back(std::move(m));
+                }
+                catch (const boost::interprocess::interprocess_exception& e)
+                {
+                    LOGE << "IPC receive failed: " << e.what();
+                    return false;
+                }
+                catch (const std::exception& e)
+                {
+                    LOGE << "IPC receive failed: " << e.what();
+                    return false;
                 }
             }
 
             const auto now = std::chrono::steady_clock::now();
             const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+
             if (elapsed >= timeoutMs)
                 return false;
+
             usleep(20*1000);
         }
     }
