@@ -18,6 +18,7 @@ namespace {
 
 constexpr std::size_t columns = 1000;
 constexpr double pitch = 2.0;
+constexpr double bytesPerMiB = 1024.0 * 1024.0;
 
 SimPoint center(std::size_t i)
 {
@@ -93,15 +94,15 @@ void benchmark(SimEngine& engine, std::size_t count, int runs, std::ostream* csv
 
         const double ms = std::chrono::duration<double, std::milli>(stop - start).count();
         times.push_back(ms);
-        const double rate = bytes / 1048576.0 * 1000.0 / ms;
+        const double rate = bytes / bytesPerMiB * 1000.0 / ms;
         std::cerr << count << " polygons, trial " << trial << "/" << runs
                   << " passed in " << std::fixed << std::setprecision(3) << ms << " ms\n";
 
         if (csv)
         {
-            *csv << count << ',' << trial << ',' << bytes << ',' << kMaxShmSize << ','
-                 << chunks << ',' << std::fixed << std::setprecision(6) << ms << ',' << rate
-                 << std::endl;
+            *csv << count << ',' << std::fixed << std::setprecision(6)
+                 << bytes / bytesPerMiB << ',' << kMaxShmSize << ',' << chunks << ',' << ms << ','
+                 << rate << std::endl;
             if (!*csv) 
                 throw std::runtime_error("CSV write failed");
         }
@@ -112,10 +113,10 @@ void benchmark(SimEngine& engine, std::size_t count, int runs, std::ostream* csv
     const double median = (times[mid] + times[(times.size() - 1) / 2]) / 2.0;
     
     std::cout << std::fixed << std::setprecision(3)
-              << std::setw(10) << count << std::setw(12) << bytes / 1048576.0
+              << std::setw(10) << count << std::setw(12) << bytes / bytesPerMiB
               << std::setw(9) << chunks << std::setw(14) << times.front()
               << std::setw(14) << median << std::setw(14) << times.back()
-              << std::setw(12) << bytes / 1048576.0 * 1000.0 / median << std::endl;
+              << std::setw(12) << bytes / bytesPerMiB * 1000.0 / median << std::endl;
 }
 
 } // namespace
@@ -126,10 +127,11 @@ int main(int argc, char** argv)
     {
         if (argc > 3 || (argc > 1 && std::string(argv[1]) == "--help"))
         {
-            std::cerr << "Usage: polygon_benchmark [runs=3] [results.csv]\n";
+            std::cerr << "Usage: polygon_benchmark [runs=1] [results.csv]\n";
             return argc > 3 ? EXIT_FAILURE : EXIT_SUCCESS;
         }
-        const std::string arg = argc > 1 ? argv[1] : "3";
+
+        const std::string arg = argc > 1 ? argv[1] : "1";
 
         if (arg.empty() || arg.find_first_not_of("0123456789") != std::string::npos)
             throw std::invalid_argument("runs must be a positive integer");
@@ -148,11 +150,13 @@ int main(int argc, char** argv)
 
         const std::string csvPath =
             argc == 3 ? argv[2] : appDir() + "/polygon_transfer.csv";
+
         std::ofstream csv(csvPath);
         if (!csv)
             throw std::runtime_error("cannot open CSV output: " + csvPath);
+            
         std::cerr << "CSV output: " << csvPath << '\n';
-        csv << "polygons,trial,payload_bytes,shm_bytes,chunks,elapsed_ms,mib_per_sec\n";
+        csv << "polygons,payload_mib,shm_bytes,chunks,elapsed_ms,mib_per_sec\n";
 
         std::cout << "  polygons     MiB     chunks        min_ms     median_ms        max_ms       MiB/s\n";
 
