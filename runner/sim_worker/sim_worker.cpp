@@ -164,19 +164,44 @@ bool SimWorker::handleCommand()
                 sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", "0"}}));
             }
         }
-        else if(func == "set_pattern"){
-
-            // layout pattern 已通过共享内存传输，这里解码后交给 sim lib
-            LayoutPolysMap pattern;
-            std::string payload;
-            const bool got = shm_ && shm_->read(&payload) && decodeLayoutPolys(payload, &pattern);
-            const bool ok = got && setPatternFn_ && setPatternFn_(&pattern);
-
-            auto msg = IpcMsgQueueHelper::build_msg("result", msg_id, {
-                {"ok", ok ? "1" : "0"}
-            });
-
-            sendResult(msg);
+        else if (func == "set_pattern" || func == "set_pattern_chunk")
+        {
+            bool complete = false;
+            bool ok = false;
+            auto commit = [&](const std::string& bytes) {
+                LayoutPolysMap pattern;
+                complete = true;
+                return decodeLayoutPolys(bytes, &pattern) && setPatternFn_ && setPatternFn_(&pattern);
+            };
+            try
+            {
+                std::string part;
+                if (shm_ && shm_->read(&part))
+                {
+                    if (func == "set_pattern")
+                    {
+                        patternReceiver_.reset();
+                        ok = commit(part);
+                    }
+                    else
+                    {
+                        std::size_t offset = 0, total = 0;
+                        ok = m.count("transfer") && m.count("offset") && m.count("total") &&
+                             pattern_transfer::parseSize(m.at("offset"), offset) &&
+                             pattern_transfer::parseSize(m.at("total"), total) &&
+                             patternReceiver_.accept(m.at("transfer"), offset, total, part, commit);
+                    }
+                }
+            }
+            catch (const std::exception& e)
+            {
+                LOGE << "set_pattern failed: " << e.what();
+                ok = false;
+            }
+            if (!ok) patternReceiver_.reset();
+            sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {
+                {"ok", ok ? "1" : "0"}, {"complete", complete ? "1" : "0"}
+            }));
         }
         return true;     
     }

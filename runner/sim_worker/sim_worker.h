@@ -9,6 +9,7 @@
 #include "geo.h"
 #include "ipc_msg_queue.h"
 #include "ipc_shm.h"
+#include "pattern_transfer.h"
 #include "worker_exit_code.h"
 
 
@@ -71,6 +72,7 @@ private:
     std::atomic<bool> simRunning_{false};
     std::thread simThread_;
 
+    pattern_transfer::Receiver patternReceiver_;
     std::unique_ptr<IpcMsgQueue> resp_;  
     std::unique_ptr<IpcMsgQueue> cmd_;  
     std::unique_ptr<IpcShm> shm_;    
