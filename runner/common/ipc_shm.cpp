@@ -6,7 +6,7 @@ namespace
 {
 
 constexpr uint32_t kShmMagic = 0x53494D50u; 
-constexpr std::size_t kHeaderBytes = 8;
+constexpr std::size_t kHeaderBytes = IpcShm::headerBytes();
 
 }  // namespace
 
@@ -27,7 +27,7 @@ IpcShm::~IpcShm(){
 
 bool IpcShm::write(const std::string& bytes)
 {
-    if (bytes.size() + kHeaderBytes > capacity_)
+    if (capacity_ < kHeaderBytes || bytes.size() > payloadCapacity() || bytes.size() > UINT32_MAX)
         return false;
 
     char* base = static_cast<char*>(region_.get_address());
@@ -44,6 +44,8 @@ bool IpcShm::write(const std::string& bytes)
 
 bool IpcShm::read(std::string* bytes)
 {
+    if (!bytes || capacity_ < kHeaderBytes)
+        return false;
     const char* base = static_cast<const char*>(region_.get_address());
     uint32_t magic = 0;
     uint32_t len = 0;

@@ -19,6 +19,7 @@
 #include "log_helper.h"
 #include "ipc_msg_queue.h"
 #include "ipc_shm.h"
+#include "pattern_transfer.h"
 #include "simlib_utils.h"
 #include "worker_exit_code.h"
 
@@ -577,27 +578,57 @@ bool SimEngine::setPolys(const LayoutPolysMap& polys)
         return false;
     }
 
-    // The full layout pattern travels through the shared-memory region; the
-    // queue message only carries the control fields + the shm name.
+    // setPolys is a serial configuration operation. Never overwrite the
+    // shared slot before the Worker acknowledges this particular part.
     const std::string payload = encodeLayoutPolys(polys);
-    if (!impl_->shm->write(payload))
-    {
-        LOGE << impl_->worker.name << " write pattern payload to shm failed";
-        return false;
-    }
-    const std::string msgId = impl_->sendCmdWithId("setting", {
-        {"func", "set_pattern"},
-        {"shm", impl_->shmName_}
-    });
+    const auto capacity = impl_->shm->payloadCapacity();
+    const bool chunked = payload.size() > capacity;
+    const std::string transfer = chunked ? IpcMsgQueueHelper::next_msg_id() : "";
+    if (capacity == 0) return false;
 
-    std::map<std::string, std::string> r;
-    if (!impl_->recvMatching("result", &r, msgId, 3000))
-    {
-        LOGE << impl_->worker.name << " setPolys timeout";
-        return false;
-    }
+    auto send = [&](std::size_t offset, const std::string& part) {
+        if (!impl_->shm->write(part))
+        {
+            LOGE << "setPolys write failed at " << offset << "/" << payload.size();
+            return false;
+        }
+        std::vector<std::pair<std::string, std::string>> fields = {
+            {"func", chunked ? "set_pattern_chunk" : "set_pattern"},
+            {"shm", impl_->shmName_}
+        };
+        if (chunked)
+        {
+            fields.emplace_back("transfer", transfer);
+            fields.emplace_back("offset", std::to_string(offset));
+            fields.emplace_back("total", std::to_string(payload.size()));
+        }
+        const auto msgId = impl_->sendCmdWithId("setting", fields);
+        if (msgId.empty())
+        {
+            LOGE << "setPolys send failed at " << offset;
+            return false;
+        }
+        std::map<std::string, std::string> result;
+        const bool finalPart = part.size() == payload.size() - offset;
+        if (!impl_->recvMatching("result", &result, msgId, chunked && finalPart ? 30000 : 3000))
+        {
+            // A late reader may still own the slot. Invalidate this session
+            // until shutdown/start, instead of racing the next shm write.
+            impl_->started.store(false);
+            LOGE << "setPolys missing ACK at " << offset << "; shutdown and restart required";
+            return false;
+        }
+        if (result["ok"] != "1" ||
+            (chunked && result["complete"] != (finalPart ? "1" : "0")))
+        {
+            LOGE << "setPolys rejected at " << offset << "/" << payload.size();
+            return false;
+        }
+        return true;
+    };
 
-    return r["ok"] == "1";
+    if (!chunked) return send(0, payload);
+    return pattern_transfer::sendChunks(payload, capacity, send);
 }
 
 bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<double>& yVec, std::vector<double>* rVec)

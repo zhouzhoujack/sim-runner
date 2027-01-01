@@ -8,7 +8,7 @@
 #include <boost/interprocess/mapped_region.hpp>
 #include <boost/interprocess/shared_memory_object.hpp>
 
-// Max bytes of a bulk payload that can live in one shared-memory region.
+// Total mapped bytes, including two uint32_t header fields.
 constexpr std::size_t kMaxShmSize = 1 << 16;  // 64 KiB
 
 using SharedMemory = boost::interprocess::shared_memory_object;
@@ -21,6 +21,12 @@ public:
     IpcShm(const std::string& name, std::size_t maxBytes);
 
     ~IpcShm();
+
+    static constexpr std::size_t headerBytes() noexcept { return 2 * sizeof(std::uint32_t); }
+    std::size_t payloadCapacity() const noexcept
+    {
+        return capacity_ >= headerBytes() ? capacity_ - headerBytes() : 0;
+    }
 
     bool write(const std::string& bytes);
 
