@@ -1,6 +1,9 @@
 #include "ipc_shm.h"
 
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <limits>
 
 namespace
 {
@@ -8,7 +11,55 @@ namespace
 constexpr uint32_t kShmMagic = 0x53494D50u; 
 constexpr std::size_t kHeaderBytes = IpcShm::headerBytes();
 
+std::size_t envShmSize()
+{
+    const char* raw = std::getenv("SIM_SHM_SIZE");
+    if (!raw || *raw == '\0')
+        return kDefaultShmSize;
+
+    std::string value(raw);
+    std::size_t multiplier = 1;
+    switch (value.back())
+    {
+    case 'k':
+    case 'K':
+        multiplier = 1024;
+        value.pop_back();
+        break;
+    case 'm':
+    case 'M':
+        multiplier = 1024 * 1024;
+        value.pop_back();
+        break;
+    case 'g':
+    case 'G':
+        multiplier = 1024 * 1024 * 1024;
+        value.pop_back();
+        break;
+    default:
+        break;
+    }
+
+    if (value.empty())
+        return kDefaultShmSize;
+
+    errno = 0;
+    char* end = nullptr;
+    const unsigned long long number = std::strtoull(value.c_str(), &end, 10);
+    if (errno != 0 || end != value.c_str() + value.size() || number == 0 ||
+        number > (std::numeric_limits<std::size_t>::max() / multiplier))
+        return kDefaultShmSize;
+
+    const std::size_t size = static_cast<std::size_t>(number) * multiplier;
+    return size > IpcShm::headerBytes() ? size : kDefaultShmSize;
+}
+
 }  // namespace
+
+std::size_t maxShmSize()
+{
+    return envShmSize();
+}
 
 // ---------------------------------------------------------------------------
 // IpcShm implementation

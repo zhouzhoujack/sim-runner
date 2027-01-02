@@ -72,8 +72,10 @@ void benchmark(SimEngine& engine, std::size_t count, int runs, std::ostream* csv
     // Measure actual wire size once, outside the timed call. Release the
     // temporary before running. setPolys still serializes on every call.
     const auto bytes = encodeLayoutPolys(layout).size();
-    constexpr auto capacity = kMaxShmSize - IpcShm::headerBytes();
-    static_assert(kMaxShmSize > IpcShm::headerBytes(), "invalid shm size");
+    const auto shmSize = maxShmSize();
+    if (shmSize <= IpcShm::headerBytes())
+        throw std::runtime_error("invalid shm size");
+    const auto capacity = shmSize - IpcShm::headerBytes();
     const auto chunks = 1 + (bytes - 1) / capacity;
     std::vector<double> times;
 
@@ -101,7 +103,7 @@ void benchmark(SimEngine& engine, std::size_t count, int runs, std::ostream* csv
         if (csv)
         {
             *csv << count << ',' << std::fixed << std::setprecision(6)
-                 << bytes / bytesPerMiB << ',' << kMaxShmSize << ',' << chunks << ',' << ms << ','
+                 << bytes / bytesPerMiB << ',' << shmSize << ',' << chunks << ',' << ms << ','
                  << rate << std::endl;
             if (!*csv) 
                 throw std::runtime_error("CSV write failed");

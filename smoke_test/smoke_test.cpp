@@ -84,7 +84,7 @@ TEST(SmokeTest, ContourCrossesRingAndEndsOnChunkBoundary)
 
     // POLS header + ring count + point count = 16 bytes. Subdivide the
     // top edge so one polygon fills two slots without an empty third pull.
-    const auto capacity = kMaxShmSize - IpcShm::headerBytes();
+    const auto capacity = maxShmSize() - IpcShm::headerBytes();
     const auto points = (2 * capacity - 16) / (2 * sizeof(double));
     LayoutPolysMap layout;
     auto& input = layout[1][0];

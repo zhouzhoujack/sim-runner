@@ -96,7 +96,7 @@ bool SimWorker::openQueues()
 {
     resp_ = IpcMsgQueueHelper::openOrCreate(respQueue_, kQueueCount, kMaxMsgSize);
     cmd_ = IpcMsgQueueHelper::openOrCreate(cmdQueueName_, kQueueCount, kMaxMsgSize);
-    shm_ = IpcShmHelper::openOrCreate(shmName_, kMaxShmSize);
+    shm_ = IpcShmHelper::openOrCreate(shmName_, maxShmSize());
 
     return resp_ && cmd_ && shm_;
 }
