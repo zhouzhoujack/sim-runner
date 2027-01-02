@@ -8,8 +8,13 @@
 #include <boost/interprocess/mapped_region.hpp>
 #include <boost/interprocess/shared_memory_object.hpp>
 
-// Total mapped bytes, including two uint32_t header fields.
-constexpr std::size_t kMaxShmSize = 1 << 24;  // 16 MiB
+// Default total mapped bytes, including two uint32_t header fields.
+constexpr std::size_t kDefaultShmSize = 1 << 24;  // 16 MiB
+
+// Returns the configured shared memory size. Override with SIM_SHM_SIZE
+// (bytes, or a number with optional K/M/G suffix); invalid values fall back
+// to kDefaultShmSize.
+std::size_t maxShmSize();
 
 using SharedMemory = boost::interprocess::shared_memory_object;
 using Mapped_Region = boost::interprocess::mapped_region;

@@ -393,7 +393,7 @@ bool SimEngine::start()
     {
         impl_->resp = IpcMsgQueueHelper::openOrCreate(impl_->resQueueName_, kQueueCount, kMaxMsgSize);
         impl_->cmdMq = IpcMsgQueueHelper::openOrCreate(impl_->cmdQueueName_, kQueueCount, kMaxMsgSize);
-        impl_->shm = IpcShmHelper::openOrCreate(impl_->shmName_, kMaxShmSize);
+        impl_->shm = IpcShmHelper::openOrCreate(impl_->shmName_, maxShmSize());
     }
     catch (const boost::interprocess::interprocess_exception& e)
     {

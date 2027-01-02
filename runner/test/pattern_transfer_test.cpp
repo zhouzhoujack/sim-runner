@@ -1,10 +1,46 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <string>
+
 #include "simlib_utils.h"
 #include "pattern_transfer.h"
+#include "ipc_shm.h"
 
 using pattern_transfer::Receiver;
 using pattern_transfer::sendChunks;
+
+namespace {
+
+class ScopedEnvVar
+{
+public:
+    ScopedEnvVar(const char* name, const char* value) : name_(name)
+    {
+        const char* old = std::getenv(name);
+        if (old)
+        {
+            hadOld_ = true;
+            old_ = old;
+        }
+        setenv(name, value, 1);
+    }
+
+    ~ScopedEnvVar()
+    {
+        if (hadOld_)
+            setenv(name_.c_str(), old_.c_str(), 1);
+        else
+            unsetenv(name_.c_str());
+    }
+
+private:
+    std::string name_;
+    std::string old_;
+    bool hadOld_ = false;
+};
+
+} // namespace
 
 TEST(PatternTransfer, BinaryBoundaries)
 {
@@ -86,6 +122,8 @@ TEST(PatternTransfer, PropagatesFinalCommitFailure)
 
 TEST(PatternTransfer, LayoutCodecRoundTripWithLayersAndHoles)
 {
+    ScopedEnvVar shmSizeEnv("SIM_SHM_SIZE", "16K");
+
     LayoutPolysMap input;
     for (int i = 0; i < 2048; ++i)
     {
@@ -115,9 +153,14 @@ TEST(PatternTransfer, LayoutCodecRoundTripWithLayersAndHoles)
         ++calls;
         return decodeLayoutPolys(bytes, &output);
     };
-    ASSERT_TRUE(sendChunks(encoded, 65528, [&](std::size_t offset, const std::string& part) {
+    
+    const auto capacity = maxShmSize() - IpcShm::headerBytes();
+
+    ASSERT_GT(capacity, 0u);
+    ASSERT_TRUE(sendChunks(encoded, capacity, [&](std::size_t offset, const std::string& part) {
         return receiver.accept("layout", offset, encoded.size(), part, commit);
     }));
+
     EXPECT_EQ(calls, 1);
     EXPECT_EQ(output.size(), 2u);
     ASSERT_TRUE(output.at(2).at(3).size() == 1024u);
