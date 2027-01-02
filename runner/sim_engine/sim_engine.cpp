@@ -689,22 +689,58 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
         return false;
     }
 
-    const std::string msgId = impl_->sendCmdWithId("query", {
-        {"func", "get_contour_polys"},
-        {"shm", impl_->shmName_}
+    // Like setPolys, this call owns the shared slot until it returns.
+    const auto capacity = impl_->shm->payloadCapacity();
+    const auto transfer = impl_->sendCmdWithId("query", {
+        {"func", "get_contour_polys"}, {"chunks", "1"}, {"shm", impl_->shmName_}
     });
+    auto msgId = transfer;
+    pattern_transfer::Receiver receiver;
+    std::size_t offset = 0;
+    auto commit = [polys](const std::string& bytes) {
+        SimPolygons decoded;
+        if (!decodePolygons(bytes, &decoded))
+            return false;
+        polys->swap(decoded);
+        return true;
+    };
 
-    std::map<std::string, std::string> r;
-    if (!impl_->recvMatching("result", &r, msgId, 30000))
+    while (!msgId.empty())
     {
-        LOGE << impl_->worker.name << " get_contour_polys timeout";
-        return false;
-    }
-    if (r["ok"] != "1") return false;
+        std::map<std::string, std::string> r;
+        if (!impl_->recvMatching("result", &r, msgId, offset == 0 ? 30000 : 3000))
+        {
+            // The Worker could still write a late chunk into the shared slot.
+            impl_->started.store(false);
+            LOGE << "contour reply missing at " << offset << "; shutdown and restart required";
+            return false;
+        }
+        std::string part;
+        if (r["ok"] != "1" || !impl_->shm->read(&part))
+            return false;
 
-    std::string payload;
-    if (!impl_->shm->read(&payload)) return false;
-    return decodePolygons(payload, polys);
+        // Single-slot results retain the original response format.
+        if (!offset && !r.count("transfer") && !r.count("offset") && !r.count("total"))
+            return commit(part);
+
+        std::size_t receivedOffset = 0, total = 0;
+        if (r["transfer"] != transfer ||
+            !pattern_transfer::parseSize(r["offset"], receivedOffset) || receivedOffset != offset ||
+            !pattern_transfer::parseSize(r["total"], total) || total <= capacity || offset >= total ||
+            part.size() != std::min(capacity, total - offset) ||
+            !receiver.accept(transfer, offset, total, part, commit))
+            return false;
+
+        offset += part.size();
+        if (offset == total)
+            return true;
+
+        // The next pull acknowledges that the previous slot was copied.
+        msgId = impl_->sendCmdWithId("query", {
+            {"func", "get_contour_chunk"}, {"transfer", transfer}, {"offset", std::to_string(offset)}
+        });
+    }
+    return false;
 }
 
 bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector<double>& pyVec,

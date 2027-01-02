@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -42,6 +43,8 @@ private:
 
     bool loadLibrary(std::string* err);  
     bool openQueues();                   
+    bool sendContourPart(const std::string& msgId,
+                         const std::map<std::string, std::string>& fields);
     bool handleCommand();               
     void sendResult(const std::string& r);  
 
@@ -71,6 +74,13 @@ private:
     // true while a long-running do_simulation is in flight (background thread)
     std::atomic<bool> simRunning_{false};
     std::thread simThread_;
+
+    // One immutable POLS snapshot per serial contour query.
+    struct ContourReply {
+        std::string transfer;
+        std::string bytes;
+        std::size_t next = 0;
+    } contour_;
 
     pattern_transfer::Receiver patternReceiver_;
     std::unique_ptr<IpcMsgQueue> resp_;  

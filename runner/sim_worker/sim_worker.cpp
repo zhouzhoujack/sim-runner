@@ -1,5 +1,6 @@
 #include "sim_worker.h"
 
+#include <algorithm>
 #include <dlfcn.h>
 #include <unistd.h>
 #include <cstdio>
@@ -105,6 +106,57 @@ void SimWorker::sendResult(const std::string &r)
     resp_->send(r);
 }
 
+bool SimWorker::sendContourPart(const std::string& msgId,
+                                const std::map<std::string, std::string>& fields)
+{
+    if (!shm_ || !shm_->payloadCapacity() || msgId.empty())
+        return false;
+    const auto capacity = shm_->payloadCapacity();
+    if (fields.at("func") == "get_contour_polys")
+    {
+        SimPolygons polys;
+        if (!getContourPolysFn_ || !getContourPolysFn_(&polys))
+            return false;
+        contour_.bytes = encodePolygons(polys);
+        if (contour_.bytes.size() > capacity)
+        {
+            // Never return a partial POLS payload to a legacy caller.
+            if (!fields.count("chunks") || fields.at("chunks") != "1")
+                return false;
+            contour_.transfer = msgId;
+        }
+    }
+    else
+    {
+        std::size_t offset = 0;
+        if (contour_.transfer.empty() || !fields.count("transfer") ||
+            fields.at("transfer") != contour_.transfer || !fields.count("offset") ||
+            !pattern_transfer::parseSize(fields.at("offset"), offset) || offset != contour_.next)
+            return false;
+    }
+
+    const auto total = contour_.bytes.size();
+    const auto offset = contour_.next;
+    if (offset >= total)
+        return false;
+    const auto count = std::min(capacity, total - offset);
+    if (!shm_->write(contour_.bytes.substr(offset, count)))
+        return false;
+
+    std::vector<std::pair<std::string, std::string>> reply = {{"ok", "1"}};
+    if (!contour_.transfer.empty())
+    {
+        reply.emplace_back("transfer", contour_.transfer);
+        reply.emplace_back("offset", std::to_string(offset));
+        reply.emplace_back("total", std::to_string(total));
+    }
+    contour_.next += count;
+    if (contour_.next == total)
+        contour_ = ContourReply{};
+    sendResult(IpcMsgQueueHelper::build_msg("result", msgId, reply));
+    return true;
+}
+
 bool SimWorker::handleCommand()
 {
     LOGD << logTag() << "handleCommand run...";
@@ -122,6 +174,14 @@ bool SimWorker::handleCommand()
     const std::string msg_id = m.count("id") ? m.at("id") : "";
 
     LOGD << logTag() << "command type:" << cmd_type << " id:" << msg_id;
+
+    // Discard an abandoned snapshot on the next data operation. Progress
+    // and cancel are control messages and do not own the shared slot.
+    const auto funcIt = m.find("func");
+    if (!contour_.bytes.empty() && cmd_type != "cancel" &&
+        !(cmd_type == "query" && funcIt != m.end() &&
+          (funcIt->second == "get_contour_chunk" || funcIt->second == "get_progress")))
+        contour_ = ContourReply{};
 
     if (cmd_type == "cancel")
     {
@@ -232,17 +292,13 @@ bool SimWorker::handleCommand()
             sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
         }
-        else if (func == "get_contour_polys")
+        else if (func == "get_contour_polys" || func == "get_contour_chunk")
         {
-            // response: contour polygon list via shm
-            bool ok = false;
-            if (getContourPolysFn_)
+            if (!sendContourPart(msg_id, m))
             {
-                SimPolygons polys;
-                ok = getContourPolysFn_(&polys);
-                ok = ok && shm_ && shm_->write(encodePolygons(polys));
+                contour_ = ContourReply{};
+                sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", "0"}}));
             }
-            sendResult(IpcMsgQueueHelper::build_msg("result", msg_id, {{"ok", ok ? "1" : "0"}}));
             return true;
         }
         else if (func == "get_slice_data")
