@@ -8,6 +8,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -137,60 +138,70 @@ struct SimEngine::SimEngineImpl
             return false;
         }
 
-        const auto start = std::chrono::steady_clock::now();
+        using namespace std::chrono;
+        const auto deadline = steady_clock::now() + milliseconds(timeoutMs);
+        const auto healthCheck = milliseconds(20);
+        std::unique_lock<std::mutex> lock(respMutex);
         while (true)
         {
-            {
-                std::lock_guard<std::mutex> lock(respMutex);
-
-                if ((!handshake && !started) || !workerAliveLocked())
-                {
-                    return false;
-                }
-
-                for (auto it = pendingMsgs.begin(); it != pendingMsgs.end(); ++it)
-                {
-                    if (matches(*it))
-                    {
-                        if (out) *out = *it;
-                        pendingMsgs.erase(it);
-                        return true;
-                    }
-                }
-
-                std::string msg;
-                try
-                {
-                    while (resp->tryReceive(&msg))
-                    {
-                        auto m = IpcMsgQueueHelper::parse_msg(msg);
-                        if (matches(m))
-                        {
-                            if (out) *out = std::move(m);
-                            return true;
-                        }
-                        pendingMsgs.push_back(std::move(m));
-                    }
-                }
-                catch (const boost::interprocess::interprocess_exception& e)
-                {
-                    LOGE << "IPC receive failed: " << e.what();
-                    return false;
-                }
-                catch (const std::exception& e)
-                {
-                    LOGE << "IPC receive failed: " << e.what();
-                    return false;
-                }
-            }
-
-            const auto now = std::chrono::steady_clock::now();
-            const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
-
-            if (elapsed >= timeoutMs)
+            if ((!handshake && !started) || !workerAliveLocked())
                 return false;
 
-            usleep(20*1000);
+            auto it = std::find_if(pendingMsgs.begin(), pendingMsgs.end(), matches);
+            if (it != pendingMsgs.end())
+            {
+                if (out) *out = std::move(*it);
+                pendingMsgs.erase(it);
+                return true;
+            }
+
+            const auto now = steady_clock::now();
+            if (now >= deadline)
+                return false;
+
+            // One queue reader per engine. Other callers wait for their cached
+            // reply or for the reader to hand over the queue.
+            if (receiving)
+            {
+                respChanged.wait_until(lock, deadline);
+                continue;
+            }
+
+            // A reply wakes the reader immediately. The slice only limits
+            // how long an idle queue can delay the next worker liveness check.
+            const auto remaining = duration_cast<milliseconds>(deadline - now);
+            const auto waitMs = std::max(milliseconds(1), std::min(remaining, healthCheck));
+            std::string msg;
+            receiving = true;
+            lock.unlock();  // allow progress queries and cancellation
+            try
+            {
+                const bool received = resp->timedReceive(&msg, static_cast<int>(waitMs.count()));
+                lock.lock();
+                receiving = false;
+                respChanged.notify_all();
+                if (!received)
+                    continue;
+
+                auto m = IpcMsgQueueHelper::parse_msg(msg);
+                if (matches(m))
+                {
+                    if (out) *out = std::move(m);
+                    return true;
+                }
+                pendingMsgs.push_back(std::move(m));
+            }
+            catch (const std::exception& e)
+            {
+                if (!lock.owns_lock())
+                {
+                    lock.lock();
+                    receiving = false;
+                    respChanged.notify_all();
+                }
+                LOGE << "IPC receive failed: " << e.what();
+                return false;
+            }
         }
     }
 
@@ -342,6 +353,8 @@ struct SimEngine::SimEngineImpl
     std::unique_ptr<IpcShm> shm;
 
     std::mutex respMutex;
+    std::condition_variable respChanged;
+    bool receiving = false;
     std::vector<std::map<std::string, std::string>> pendingMsgs;
 };
 

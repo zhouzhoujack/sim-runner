@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "sim_engine.h"
+#include "ipc_msg_queue.h"
 
 TEST(SimEngineTest, OperationsRequireAStartedWorker)
 {
@@ -39,4 +40,20 @@ TEST(SimEngineTest, WorkerInfoIsAvailableBeforeStart)
     EXPECT_TRUE(info.name.empty());
     EXPECT_TRUE(info.version.empty());
     EXPECT_TRUE(engine.workerInfo(nullptr));
+}
+
+TEST(IpcMsgQueueTest, TimedReceiveAllowsRetryAfterTimeout)
+{
+    const std::string name = "timed_recv_" + std::to_string(getpid());
+    IpcMsgQueueHelper::remove(name);
+    auto queue = IpcMsgQueueHelper::openOrCreate(name, 4, 128);
+    IpcMsgQueueHelper::remove(name); // keep the open handle, unlink the test name
+    std::string msg = "unchanged";
+    EXPECT_FALSE(queue->timedReceive(&msg, 5));
+    EXPECT_EQ(msg, "unchanged");
+    const std::string payload("a\0b", 3);
+    ASSERT_TRUE(queue->trySend(payload));
+    ASSERT_TRUE(queue->timedReceive(&msg, 1000));
+    EXPECT_EQ(msg, payload);
+    EXPECT_FALSE(queue->timedReceive(&msg, 0));
 }
