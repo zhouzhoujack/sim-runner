@@ -55,3 +55,29 @@ set_target_properties(smoke_test_runner PROPERTIES
 )
 
 gtest_discover_tests(smoke_test_runner)
+
+# Fault injection is confined to a test module loaded by the child.
+add_library(worker_probe MODULE worker_probe.cpp)
+target_include_directories(worker_probe PRIVATE "${SIM_RUNNER_ROOT}/simlibs/include")
+target_link_libraries(worker_probe PRIVATE Boost::headers Threads::Threads)
+
+add_executable(worker_regression_test worker_regression_test.cpp)
+target_include_directories(worker_regression_test PRIVATE "${SIM_RUNNER_ROOT}/runner/test")
+target_compile_definitions(worker_regression_test PRIVATE
+    WORKER_PROBE_PATH="$<TARGET_FILE:worker_probe>"
+)
+add_dependencies(worker_regression_test worker_probe)
+target_link_libraries(worker_regression_test PRIVATE runner GTest::gtest_main)
+set_target_properties(worker_regression_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${SIM_RUNNER_OUTPUT_DIR}"
+)
+gtest_discover_tests(worker_regression_test PROPERTIES TIMEOUT 20 ENVIRONMENT "SIM_WORKER_WAIT_DEBUG=0")
+
+# appDir() resolves /proc/self/exe. Use a separate directory so this test
+# never renames, deletes or changes permissions on the real sim_worker.
+add_executable(missing_worker_test missing_worker_test.cpp)
+target_link_libraries(missing_worker_test PRIVATE runner GTest::gtest_main)
+set_target_properties(missing_worker_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/without_worker"
+)
+gtest_discover_tests(missing_worker_test PROPERTIES TIMEOUT 10)
