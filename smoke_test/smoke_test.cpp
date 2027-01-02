@@ -143,8 +143,8 @@ TEST(SmokeTest, RejectsShmReuseAfterQueryTimeout)
     EXPECT_TRUE(std::chrono::steady_clock::now() - start >= std::chrono::seconds(30));
     EXPECT_FALSE(engine.setPolys({}));
     EXPECT_FALSE(engine.setDbuu(1000.0));
-
     engine.shutdown();
+
     ASSERT_TRUE(engine.start());
     EXPECT_TRUE(engine.setPolys({}));
     engine.shutdown();

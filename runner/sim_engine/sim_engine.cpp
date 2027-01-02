@@ -373,6 +373,7 @@ struct SimEngine::SimEngineImpl
     std::unique_ptr<IpcShm> shm;
 
     std::mutex respMutex;
+    std::mutex shmMutex;
     std::condition_variable respChanged;
     bool receiving = false;
     std::vector<std::map<std::string, std::string>> pendingMsgs;
@@ -395,8 +396,12 @@ SimEngine::~SimEngine()
 
 bool SimEngine::start()
 {
-    if (impl_->started) 
-        return true;
+    if (impl_->started)
+    {
+        if (impl_->reapWorker(WNOHANG) == SimEngineImpl::ChildState::Running)
+            return true;
+        impl_->cleanup();
+    }
 
     if (impl_->worker.pid > 0)
     {
@@ -481,6 +486,7 @@ bool SimEngine::configure(const SimParams& params)
     // SimParams travel through the shared-memory region; the queue message
     // only carries the control fields + the shm name.
     const std::string payload = encodeParams(params);
+    std::lock_guard<std::mutex> lock(impl_->shmMutex);
     if (!impl_->shm->write(payload))
     {
         LOGE << worker << " write params payload to shm failed";
@@ -611,6 +617,7 @@ bool SimEngine::setPolys(const LayoutPolysMap& polys)
     // setPolys is a serial configuration operation. Never overwrite the
     // shared slot before the Worker acknowledges this particular part.
     const std::string payload = encodeLayoutPolys(polys);
+    std::lock_guard<std::mutex> lock(impl_->shmMutex);
     const auto capacity = impl_->shm->payloadCapacity();
     const bool chunked = payload.size() > capacity;
     const std::string transfer = chunked ? IpcMsgQueueHelper::next_msg_id() : "";
@@ -661,12 +668,19 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
         return false;
     }
 
-    const size_t n = std::min(xVec.size(), yVec.size());
+    if (xVec.size() != yVec.size())
+    {
+        LOGE << impl_->worker.name << " mismatched intensity coordinates";
+        return false;
+    }
+
+    const size_t n = xVec.size();
     std::vector<SimPoint> pts;
     pts.reserve(n);
     for (size_t i = 0; i < n; ++i)
         pts.emplace_back(xVec[i], yVec[i]);
 
+    std::lock_guard<std::mutex> lock(impl_->shmMutex);
     if (!impl_->shm->write(encodePoints(pts)))
     {
         LOGE << impl_->worker.name << " write query payload to shm failed";
@@ -696,6 +710,7 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
     }
 
     // Like setPolys, this call owns the shared slot until it returns.
+    std::lock_guard<std::mutex> lock(impl_->shmMutex);
     const auto capacity = impl_->shm->payloadCapacity();
     const auto transfer = impl_->sendCmdWithId("query", {
         {"func", "get_contour_polys"}, {"chunks", "1"}, {"shm", impl_->shmName_}
@@ -756,12 +771,19 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
         return false;
     }
 
-    const size_t n = std::min(pxVec.size(), pyVec.size());
+    if (pxVec.size() != pyVec.size())
+    {
+        LOGE << impl_->worker.name << " mismatched slice coordinates";
+        return false;
+    }
+
+    const size_t n = pxVec.size();
     std::vector<SimPoint> pts;
     pts.reserve(n);
     for (size_t i = 0; i < n; ++i)
         pts.emplace_back(pxVec[i], pyVec[i]);
 
+    std::lock_guard<std::mutex> lock(impl_->shmMutex);
     if (!impl_->shm->write(encodePoints(pts)))
     {
         LOGE << impl_->worker.name << " write query payload to shm failed";
