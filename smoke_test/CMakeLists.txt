@@ -39,7 +39,16 @@ set_target_properties(runner PROPERTIES
 
 include(GoogleTest)
 
+add_library(late_reply_simlib MODULE late_reply_simlib.cpp)
+target_include_directories(late_reply_simlib PRIVATE "${SIM_RUNNER_ROOT}/simlibs/include")
+target_link_libraries(late_reply_simlib PRIVATE Boost::headers Threads::Threads)
+
 add_executable(smoke_test_runner smoke_test.cpp)
+add_dependencies(smoke_test_runner late_reply_simlib)
+target_include_directories(smoke_test_runner PRIVATE "${SIM_RUNNER_ROOT}/runner/test")
+target_compile_definitions(smoke_test_runner PRIVATE
+    LATE_REPLY_SIMLIB_PATH="$<TARGET_FILE:late_reply_simlib>"
+)
 target_link_libraries(smoke_test_runner PRIVATE runner GTest::gtest_main)
 set_target_properties(smoke_test_runner PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${SIM_RUNNER_OUTPUT_DIR}"

@@ -6,6 +6,7 @@
 
 #include "sim_engine.h"
 #include "ipc_msg_queue.h"
+#include "ipc_shm.h"
 
 TEST(SimEngineTest, OperationsRequireAStartedWorker)
 {
@@ -56,4 +57,25 @@ TEST(IpcMsgQueueTest, TimedReceiveAllowsRetryAfterTimeout)
     ASSERT_TRUE(queue->timedReceive(&msg, 1000));
     EXPECT_EQ(msg, payload);
     EXPECT_FALSE(queue->timedReceive(&msg, 0));
+}
+
+TEST(IpcShmTest, ReadsOnlyCurrentLengthAfterShorterWrites)
+{
+    const auto name = "short_write_" + std::to_string(getpid());
+    IpcShm shm(name, IpcShm::headerBytes() + 128);
+    IpcShmHelper::remove(name);
+
+    const std::string full(shm.payloadCapacity(), 'x');
+    const std::string small("a\0b", 3);
+    std::string out;
+    ASSERT_TRUE(shm.write(full));
+    EXPECT_FALSE(shm.write(full + "x"));
+    ASSERT_TRUE(shm.read(&out));
+    EXPECT_EQ(out, full);
+    ASSERT_TRUE(shm.write(small));
+    ASSERT_TRUE(shm.read(&out));
+    EXPECT_EQ(out, small);
+    ASSERT_TRUE(shm.write(""));
+    ASSERT_TRUE(shm.read(&out));
+    EXPECT_TRUE(out.empty());
 }

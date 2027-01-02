@@ -4,7 +4,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 build="$root/build"
 
 if [[ "${1:-}" == "--help" ]]; then
-    echo "Usage: bash run_benchmark.sh [runs=3] [results.csv]"
+    echo "Usage: bash run_benchmark.sh [runs=1] [results.csv]"
     echo "Build first with: bash compile.sh --build-type Release"
     exit 0
 fi
