@@ -42,6 +42,11 @@ std::size_t envShmSize()
 
     if (value.empty())
         return kDefaultShmSize;
+    for (char ch : value)
+    {
+        if (ch < '0' || ch > '9')
+            return kDefaultShmSize;
+    }
 
     errno = 0;
     char* end = nullptr;

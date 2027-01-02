@@ -125,8 +125,9 @@ inline bool decodeParams(const std::string& b, SimParams* p) {
     size_t pos = 0;
     uint32_t magic = 0;
     uint32_t ver = 0;
+    constexpr uint32_t kVersion = 2u;
     if (!getPayloadU32(b, &pos, &magic) || magic != kMagic) return false;
-    if (!getPayloadU32(b, &pos, &ver)) return false;
+    if (!getPayloadU32(b, &pos, &ver) || ver != kVersion) return false;
     uint32_t node = 0;
     if (!getPayloadU32(b, &pos, &node)) return false;
     p->node_nm = static_cast<int>(node);
@@ -200,8 +201,9 @@ inline bool decodeLayoutPolys(const std::string& b, LayoutPolysMap* polys) {
     polys->clear();
     size_t pos = 0;
     uint32_t magic = 0, ver = 0;
+    constexpr uint32_t kVersion = 1u;
     if (!getPayloadU32(b, &pos, &magic) || magic != kMagic) return false;
-    if (!getPayloadU32(b, &pos, &ver)) return false;
+    if (!getPayloadU32(b, &pos, &ver) || ver != kVersion) return false;
 
     auto getU32 = [&b, &pos](uint32_t* v) { return getPayloadU32(b, &pos, v); };
     auto getPts = [&b, &pos](auto* pts) -> bool {
