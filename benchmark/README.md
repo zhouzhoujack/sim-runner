@@ -1,11 +1,13 @@
 # Polygon transfer benchmark
 
-在仓库根目录运行。首次构建或切换编译模式时执行第一行。第二行构建独立目标并运行，默认每档测三次。最后一个参数可选，指定后会覆盖同名 CSV 文件。
+在仓库根目录运行。首次构建或切换编译模式时执行第一行。第二行运行已构建的基准程序。省略参数时每档测一次，结果写入 `build/polygon_transfer.csv`。下例指定每档测三次，CSV 文件如已存在会被覆盖。
 
 ```bash
 bash compile.sh --build-type Release
 bash run_benchmark.sh 3 build/polygon_transfer.csv
 ```
+
+默认共享内存为 16 MiB。可在启动时通过 `SIM_SHM_SIZE` 指定字节数或带 `K`、`M`、`G` 后缀的容量。例如，`SIM_SHM_SIZE=4M bash run_benchmark.sh 3 build/polygon_4m.csv` 使用 4 MiB 并单独保存结果。比较不同容量时请核对 CSV 的 `shm_bytes` 和 `chunks`。
 
 ## 测量方法
 
@@ -13,9 +15,11 @@ bash run_benchmark.sh 3 build/polygon_transfer.csv
 - 每轮先清空上一份版图。用 steady_clock 计量一次同步 SimEngine::setPolys()，包含编码、写入共享内存、逐块消息与 ACK、Worker 重组与解码、模拟库复制和最后一次响应。排除进程启动、预热、数据生成、测量编码长度、清空和结果抽查。
 - 每次计时后用 getIntensity() 抽查首、中、尾矩形与一个间隙。传输或抽查失败时返回非零状态。CSV 中只保留已通过的样本，请同时检查进程退出码及行数。
 - 终端报告每档最小、中位、最大耗时和由中位耗时计算的有效吞吐量。CSV 记录各轮耗时与吞吐量。payload_mib 为编码字节数（MiB），chunks 按共享内存有效容量向上取整，MiB/s 为整次调用的有效负载速率。
-- 做前后对比时固定硬件、编译选项、模拟库、日志级别和并行负载。当前实现的 ACK 轮询等待计入耗时。该测试只测版图传入，不计光刻仿真计算。
+- 做前后对比时固定硬件、编译选项、模拟库、日志级别和并行负载。每个分块发送后，主进程通过 `timed_receive` 等待 ACK。消息到达即可唤醒接收线程，空队列下每隔约 20 ms 检查一次 Worker 状态。等待时间计入总耗时。该测试只测版图传入，不计光刻仿真计算。
 
-## 测试结果
+## 测试结果（历史记录）
+
+以下数据来自 16 MiB 共享内存配置，采集时仍会清零未使用的尾部。复测时请记录 Git 提交、CPU、编译器、构建类型和重复次数，保留原始 CSV 以便比较。
 
 | polygons | payload_mib | shm_bytes | chunks | elapsed_ms | mib_per_sec |
 | --- | --- | --- | --- | --- | --- |

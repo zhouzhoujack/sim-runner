@@ -205,6 +205,26 @@ struct SimEngine::SimEngineImpl
         }
     }
 
+    // After a successful send, only a matching reply releases the SHM slot.
+    // A negative reply is still a reply. A failed send never handed it off.
+    bool recvShmReply(const std::string& event, std::map<std::string, std::string>* reply,
+                      const std::string& msgId, int timeoutMs, const char* operation)
+    {
+        if (msgId.empty())
+        {
+            LOGE << worker.name << " " << operation << " send failed";
+            return false;
+        }
+        if (recvMatching(event, reply, msgId, timeoutMs))
+            return true;
+
+        // The worker may still read or overwrite the slot after our deadline.
+        started.store(false);
+        LOGE << worker.name << " " << operation << " missing reply, id=" << msgId
+             << ", shutdown and restart required";
+        return false;
+    }
+
     enum class ChildState { Running, Gone, Error };
 
     ChildState reapWorker(int options)
@@ -469,11 +489,8 @@ bool SimEngine::configure(const SimParams& params)
     const std::string msgId = impl_->sendCmdWithId("config", {{"tag", num(t)},
                                                      {"shm", impl_->shmName_}});
     std::map<std::string, std::string> r;
-    if (!impl_->recvMatching("configured", &r, msgId, 30000))
-    {
-        LOGE << worker << " configure timeout";
+    if (!impl_->recvShmReply("configured", &r, msgId, 30000, "configure"))
         return false;
-    }
     return r["ok"] == "1";
 }
 
@@ -616,19 +633,11 @@ bool SimEngine::setPolys(const LayoutPolysMap& polys)
             fields.emplace_back("total", std::to_string(payload.size()));
         }
         const auto msgId = impl_->sendCmdWithId("setting", fields);
-        if (msgId.empty())
-        {
-            LOGE << "setPolys send failed at " << offset;
-            return false;
-        }
         std::map<std::string, std::string> result;
         const bool finalPart = part.size() == payload.size() - offset;
-        if (!impl_->recvMatching("result", &result, msgId, chunked && finalPart ? 30000 : 3000))
+        if (!impl_->recvShmReply("result", &result, msgId, chunked && finalPart ? 30000 : 3000, "setPolys"))
         {
-            // A late reader may still own the slot. Invalidate this session
-            // until shutdown/start, instead of racing the next shm write.
-            impl_->started.store(false);
-            LOGE << "setPolys missing ACK at " << offset << "; shutdown and restart required";
+            LOGE << "setPolys failed at " << offset << "/" << payload.size();
             return false;
         }
         if (result["ok"] != "1" ||
@@ -669,11 +678,8 @@ bool SimEngine::getIntensity(const std::vector<double>& xVec, const std::vector<
     });
 
     std::map<std::string, std::string> r;
-    if (!impl_->recvMatching("result", &r, msgId, 30000))
-    {
-        LOGE << impl_->worker.name << " get_intensity timeout";
+    if (!impl_->recvShmReply("result", &r, msgId, 30000, "get_intensity"))
         return false;
-    }
     if (r["ok"] != "1") return false;
 
     std::string payload;
@@ -708,11 +714,9 @@ bool SimEngine::getContourPolys(SimPolygons* polys)
     while (!msgId.empty())
     {
         std::map<std::string, std::string> r;
-        if (!impl_->recvMatching("result", &r, msgId, offset == 0 ? 30000 : 3000))
+        if (!impl_->recvShmReply("result", &r, msgId, offset == 0 ? 30000 : 3000, "getContourPolys"))
         {
-            // The Worker could still write a late chunk into the shared slot.
-            impl_->started.store(false);
-            LOGE << "contour reply missing at " << offset << "; shutdown and restart required";
+            LOGE << "contour failed at " << offset;
             return false;
         }
         std::string part;
@@ -769,11 +773,8 @@ bool SimEngine::getSliceData(const std::vector<double>& pxVec, const std::vector
     });
 
     std::map<std::string, std::string> r;
-    if (!impl_->recvMatching("result", &r, msgId, 30000))
-    {
-        LOGE << impl_->worker.name << " get_slice_data timeout";
+    if (!impl_->recvShmReply("result", &r, msgId, 30000, "get_slice_data"))
         return false;
-    }
     if (r["ok"] != "1") return false;
 
     std::string payload;

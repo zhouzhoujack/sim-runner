@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <string>
 #include <unistd.h>
 
 #include "sim_engine.h"
 #include "ipc_shm.h"
+#include "scoped_env_var.h"
 
 TEST(SmokeTest, StartsWorkerAndLoadsSimlib)
 {
@@ -26,6 +28,9 @@ TEST(SmokeTest, StartsWorkerAndLoadsSimlib)
 
 TEST(SmokeTest, ReplacesSmallAndMultiChunkLayouts)
 {
+    // Configure before start so both processes inherit the same slot size.
+    test_support::ScopedEnvVar shmSize("SIM_SHM_SIZE", "64K");
+    const auto capacity = maxShmSize() - IpcShm::headerBytes();
     const auto path = appDir() + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0";
     SimEngine engine("layout_smoke_" + std::to_string(getpid()), path);
     ASSERT_TRUE(engine.start());
@@ -51,7 +56,8 @@ TEST(SmokeTest, ReplacesSmallAndMultiChunkLayouts)
     };
     auto small = makeLayout(1);
     auto large = makeLayout(2048);
-    ASSERT_GT(encodeLayoutPolys(large).size(), 2u * 65536u);
+    ASSERT_TRUE(encodeLayoutPolys(small).size() <= capacity);
+    ASSERT_GT(encodeLayoutPolys(large).size(), 2 * capacity);
 
     for (int step = 0; step < 3; ++step)
     {
@@ -62,6 +68,8 @@ TEST(SmokeTest, ReplacesSmallAndMultiChunkLayouts)
         for (const auto& layer : layout)
             for (const auto& dt : layer.second)
                 expected.insert(expected.end(), dt.second.begin(), dt.second.end());
+        if (big)
+            ASSERT_GT(encodePolygons(expected).size(), 2 * capacity);
         ASSERT_TRUE(engine.getContourPolys(&actual));
         EXPECT_EQ(encodePolygons(actual), encodePolygons(expected));
         std::vector<double> intensity;
@@ -76,6 +84,8 @@ TEST(SmokeTest, ReplacesSmallAndMultiChunkLayouts)
 
 TEST(SmokeTest, ContourCrossesRingAndEndsOnChunkBoundary)
 {
+    test_support::ScopedEnvVar shmSize("SIM_SHM_SIZE", "16K");
+    ASSERT_EQ(maxShmSize(), 16u * 1024u);
     const auto path = appDir() + "/../sim-libs/0.1.0/lib/libsimlib.so.0.1.0";
     SimEngine engine("contour_" + std::to_string(getpid()), path);
     ASSERT_TRUE(engine.start());
@@ -117,5 +127,25 @@ TEST(SmokeTest, ContourCrossesRingAndEndsOnChunkBoundary)
     ASSERT_TRUE(engine.setPolys({}));
     ASSERT_TRUE(engine.getContourPolys(&result));
     EXPECT_TRUE(result.empty());
+    engine.shutdown();
+}
+
+TEST(SmokeTest, RejectsShmReuseAfterQueryTimeout)
+{
+    SimEngine engine("late_reply_" + std::to_string(getpid()), LATE_REPLY_SIMLIB_PATH);
+    ASSERT_TRUE(engine.start());
+    ASSERT_TRUE(engine.setPolys({}));
+
+    std::vector<double> result;
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(engine.getIntensity({0.5}, {0.5}, &result));
+    // A missing simulation symbol or a crashed worker must not pass as a timeout.
+    EXPECT_TRUE(std::chrono::steady_clock::now() - start >= std::chrono::seconds(30));
+    EXPECT_FALSE(engine.setPolys({}));
+    EXPECT_FALSE(engine.setDbuu(1000.0));
+
+    engine.shutdown();
+    ASSERT_TRUE(engine.start());
+    EXPECT_TRUE(engine.setPolys({}));
     engine.shutdown();
 }

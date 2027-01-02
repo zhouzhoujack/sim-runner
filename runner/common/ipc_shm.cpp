@@ -88,8 +88,8 @@ bool IpcShm::write(const std::string& bytes)
     std::memcpy(base, &magic, sizeof(magic));
     std::memcpy(base + sizeof(magic), &len, sizeof(len));
     std::memcpy(base + kHeaderBytes, bytes.data(), bytes.size());
-    // Clear the tail so a partial read can never see stale bytes.
-    std::memset(base + kHeaderBytes + bytes.size(), 0, capacity_ - kHeaderBytes - bytes.size());
+    // read() validates len and only copies that prefix. The unused tail
+    // is unspecified, so small requests need not touch the entire mapping.
     return true;
 }
 
