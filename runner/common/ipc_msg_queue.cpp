@@ -1,6 +1,7 @@
 #include "ipc_msg_queue.h"
 
 #include <atomic>
+#include <boost/date_time/posix_time/posix_time.hpp>
 
 // ---------------------------------------------------------------------------
 // IpcMsgQueue implementation
@@ -47,6 +48,25 @@ bool IpcMsgQueue::tryReceive(std::string* msg)
 
     msg->assign(buf.data(), sz);
     
+    return true;
+}
+
+bool IpcMsgQueue::timedReceive(std::string* msg, int timeoutMs)
+{
+    if (!msg || timeoutMs < 0)
+        return false;
+    if (timeoutMs == 0)
+        return tryReceive(msg);
+
+    std::vector<char> buf(mq_.get_max_msg_size());
+    bg_message_queue::size_type size = 0;
+    unsigned priority = 0;
+    const auto until = boost::posix_time::microsec_clock::universal_time()
+                     + boost::posix_time::milliseconds(timeoutMs);
+    if (!mq_.timed_receive(buf.data(), buf.size(), size, priority, until))
+        return false;
+
+    msg->assign(buf.data(), size);
     return true;
 }
 
